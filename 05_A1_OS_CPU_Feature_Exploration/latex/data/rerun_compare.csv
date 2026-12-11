@@ -1,0 +1,22 @@
+group,key,item,sync,free,change_pct
+smt,smt0,fma\_indep pair; sibling (slowdown),1.98068,2.00036,0.993598
+smt,smt1,fma\_indep + fma\_dep sibling,1.36966,1.39364,1.7508
+smt,smt2,chase 192K pair; sibling,3.63726,3.25769,-10.4356
+smt,smt3,DRAM chase pair; sibling,0.998977,1.00131,0.233539
+smt,smt4,stream + fma\_dep sibling,1.20245,1.24198,3.28745
+smt,smt5,stream pair; sibling,1.84859,1.84812,-0.0254248
+smt,smt6,chase 224K twin; sibling (sweep),3.50945,3.63957,3.7077
+smt,smt7,chase 16M twin; other core (sweep),4.55946,1.92405,-57.8009
+thp,thp8,THP speedup; chase 1M,1.16275,1.17406,0.972694
+thp,thp9,THP speedup; chase 1G,1.19994,1.19249,-0.620864
+thp,thp10,THP speedup; chase 4G,1.45347,1.40544,-3.30451
+thp,thp11,THP speedup; gather 4G,1.51784,1.45775,-3.95892
+thp,thp12,walks/hop; chase 4G; 2M pages,0.264902,0.25382,-4.18343
+int,int13,2M walks/hop; 2G; hungry sibling,0.255003,0.255395,0.153724
+int,int14,4K walk cycles/hop; 2G; hungry sibling,151.844,134.898,-11.1601
+int,int15,huge-page benefit; 2G; alone,1.23518,1.21589,-1.56172
+int,int16,huge-page benefit; 2G; hungry sibling,1.39368,1.35207,-2.98562
+stolen,stolen-smt_pairs,smt\_pairs: windows with run fraction $<$0.95 (\%),42.3077,25.641,
+stolen,stolen-smt_sweep,smt\_sweep: windows with run fraction $<$0.95 (\%),36.7725,26.1905,
+stolen,stolen-thp_sweep,thp\_sweep: windows with run fraction $<$0.95 (\%),45.3846,27.1154,
+stolen,stolen-interaction,interaction: windows with run fraction $<$0.95 (\%),13.9344,24.375,

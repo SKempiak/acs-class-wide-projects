@@ -7,7 +7,8 @@
 #       smt_sweep     Mechanism 1: pointer-chase working-set sweep, alone / sibling / other core
 #       thp_sweep     Mechanism 2: chase + gather, 4 KiB vs 2 MiB pages, footprint 1 MiB .. 4 GiB
 #       fault         Mechanism 2 cost side: first-touch time, fault latency tail, sparse-touch bloat
-#       interaction   SMT x TLB: chase with TLB-hungry / compute-only co-runner, 4 KiB vs 2 MiB pages
+#       interaction   SMT x TLB: chase with TLB-hungry / compute-only co-runner, primary on 2 MiB pages
+#       interaction4k the same with the primary on 4 KiB pages
 #       pitfall       AI-resilience checkpoint: page policy without/late madvise; unpinned "SMT" pairs;
 #                     windows with vs. without ACPI-GPE-burst synchronisation (firmware stolen time)
 #   scripts/run.sh all              every experiment above, in that order
@@ -28,6 +29,9 @@ BENCH="$ROOT/build/a1bench"; FAULT="$ROOT/build/faultbench"
 REPS="${REPS:-7}"; MS="${MS:-200}"; WARM_MS="${WARM_MS:-50}"
 CPU="${CPU:-2}"; SIB="${SIB:-12}"; OTHER="${OTHER:-3}"; CPUSET="${CPUSET:-1-9,11-19}"
 SEED="${SEED:-20261210}"
+# GPE_SYNC=0 (default): free-running windows. 1 = start each window after an ACPI burst (the
+# superseded design of the first batch; the pitfall experiment shows why it was dropped).
+GPE_SYNC="${GPE_SYNC:-0}"
 TS="$(date +%Y%m%d-%H%M%S)"
 
 need() { for b in "$BENCH" "$FAULT"; do [ -x "$b" ] || { echo "missing $b; run make" >&2; exit 1; }; done; }
@@ -70,7 +74,7 @@ finish() {
 b() {
   local hdr=(); [ -s "$RAW" ] || hdr=(--header)
   local cmd=(taskset -c "$CPUSET" "$BENCH" --cpu "$CPU" --sib "$SIB" --other "$OTHER" --reps "$REPS"
-             --ms "$MS" --warm-ms "$WARM_MS" --seed "$SEED" "$@" "${hdr[@]}")
+             --ms "$MS" --warm-ms "$WARM_MS" --seed "$SEED" --gpe-sync "$GPE_SYNC" "$@" "${hdr[@]}")
   echo "${cmd[*]}" >> "$CMDS"
   "${cmd[@]}" >> "$RAW"
 }
@@ -135,9 +139,18 @@ interaction() {
     b --tag "int@$f" --kernels chase --bytes "$f" --pages 2m --co none,chase,chase:4k,fma_indep --place sib,other --ev tlb,stlb
   done
   b --tag "int@3g" --kernels chase --bytes 3g --pages 2m --co none,chase,fma_indep --place sib,other --ev tlb,stlb
-  for f in 256m 1g 2g; do
-    b --tag "int@$f" --kernels chase --bytes "$f" --pages 4k --co none,chase,chase:2m,fma_indep --place sib,other --ev tlb,stlb
+  finish
+}
+
+# The 4 KiB-page primary of the interaction, at the same footprints as the 2 MiB rows (a separate
+# lock acquisition; process.py merges the newest interaction and interaction4k runs).
+interaction4k() {
+  local REPS="${REPS_TLB:-5}"
+  start interaction4k
+  for f in 256m 512m 1g 1536m 2g; do
+    b --tag "int4k@$f" --kernels chase --bytes "$f" --pages 4k --co none,chase,chase:2m,fma_indep --place sib,other --ev tlb,stlb
   done
+  b --tag "int4k@3g" --kernels chase --bytes 3g --pages 4k --co none,chase,fma_indep --place sib,other --ev tlb,stlb
   finish
 }
 
@@ -164,8 +177,8 @@ process() { python3 "$ROOT/scripts/process.py"; }
 
 need
 case "${1:-}" in
-  smt_pairs|smt_ports|smt_sweep|thp_sweep|fault|interaction|pitfall) "$1" ;;
-  all) smt_pairs; smt_ports; smt_sweep; thp_sweep; fault; interaction; pitfall ;;
+  smt_pairs|smt_ports|smt_sweep|thp_sweep|fault|interaction|interaction4k|pitfall) "$1" ;;
+  all) smt_pairs; smt_ports; smt_sweep; thp_sweep; fault; interaction; interaction4k; pitfall ;;
   process) process ;;
   *) sed -n '2,20p' "$0"; exit 1 ;;
 esac

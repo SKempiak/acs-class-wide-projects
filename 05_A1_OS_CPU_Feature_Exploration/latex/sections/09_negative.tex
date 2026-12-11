@@ -27,9 +27,9 @@ first touches stall for up to \csvq[0]{fault_table}{label=4g,pages=2m}{max_us}\,
 rather than adjusting the hypotheses afterwards: (i) the \code{fma_dep} sibling slows \code{fma_indep} by
 \smtsl{fma_indep}{fma_dep}{sib}$\times$, not 1.07$\times$ (\cref{sec:smt-ports}); (ii) the THP gain at
 \qty{1}{\gibi\byte} is \tsp{chase}{1g}$\times$, below the predicted 1.3--1.6$\times$, because most page-table
-entries still hit in the L3; (iii) a streaming thread loses $\approx$\qty{20}{\percent} next to a sibling that
+entries still hit in the L3; (iii) a streaming thread loses \qty{20}{}--\qty{25}{\percent} next to a sibling that
 does not touch memory, an effect we did not anticipate. Two observations remain unexplained: the L1 chase runs
-\qty{2}{\percent} \emph{faster} with an FMA sibling, and the \qty{16}{\mebi\byte} THP point varies far more
+1--2\,\% \emph{faster} with an FMA sibling, and the \qty{16}{\mebi\byte} points of both sweeps (at the edge of the L3) vary far more
 between repetitions than its neighbours.
 
 \paragraph{A failed measurement.} Our first complete SMT run was wrong, not noisy: firmware stole
@@ -38,4 +38,4 @@ up to a quarter of some windows from all cores at once, invisibly to the kernel,
 the same windows disagreed. The data of that run is kept in \code{data/raw/superseded/} and is used only as
 evidence in \cref{tab:pitfall-gpe}. Our fix for it, starting each window after an ACPI burst, failed too: it
 moved windows \emph{into} the stolen time (\cref{sec:pitfall}); only the \code{ref-cycles} accounting
-saved the data.
+saved the data, and the final results come from a free-running re-run (\cref{tab:rerun}).

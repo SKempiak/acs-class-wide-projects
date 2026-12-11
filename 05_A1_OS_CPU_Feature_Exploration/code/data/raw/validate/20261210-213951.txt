@@ -1,0 +1,23 @@
+scripts/validate.sh
+validate.sh 2026-12-10 21:39:51  allowed CPUs: 0,10 (using 0, 10)
+[a1test]
+a1test: 31 passed, 0 failed, 0 warnings
+  PASS: a1test (31 passed, 0 failed, 0 warnings)
+[a1test_asan]
+a1test: 25 passed, 0 failed, 0 warnings
+  PASS: a1test_asan (25 passed, 0 failed, 0 warnings)
+[a1test_tsan]
+a1test: 25 passed, 0 failed, 0 warnings
+  PASS: a1test_tsan (25 passed, 0 failed, 0 warnings)
+[a1bench smoke]
+  PASS: a1bench wrote 6 rows (6)
+  PASS: all rows pin_ok = 1 (sched_getcpu matched)
+  PASS: co-runner overlap of the measured window >= 0.999 (min 1.0000)
+  PASS: 2m rows fully huge (16384 KiB), 4k rows none (0 KiB)
+[faultbench smoke]
+  PASS: faultbench: 2m policy huge, 4k not
+  PASS: 2 MiB pages fault far less often (32 vs 16415 faults)
+[perf stat cross-check of the in-process walk counter]
+  perf stat (whole process) = 723654 walks; in-process window = 723174 walks
+  PASS: in-process count <= perf stat count, same order of magnitude
+validate.sh: 10 passed, 0 failed

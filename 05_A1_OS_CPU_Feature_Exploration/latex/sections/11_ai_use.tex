@@ -46,5 +46,9 @@ Summarized from \code{AI_NOTES.md} (the agent's running log, in the project fold
             that the stolen time follows a burst, so synchronised windows lost \emph{more} time
             (\cref{sec:pitfall}). This was not tested before the main batch; the report keeps the data, relies
             on \code{ref-cycles} and cycles per op, and states the limitation instead of re-running.
+      \item After the orchestrator's review (\code{A1_02_review_free_running_rerun.md}, \cref{app:prompts}) the
+            main experiments were re-run free-running, with the GPE events in each window still counted (the old
+            free-running mode had disabled that count as well), and the 4~KiB interaction rows were extended
+            to all six footprints. \Cref{tab:rerun} compares old and new results.
     \end{enumerate}
 \end{description}

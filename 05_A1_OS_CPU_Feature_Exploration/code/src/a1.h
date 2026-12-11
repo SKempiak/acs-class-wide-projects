@@ -409,7 +409,11 @@ static inline void a1_ctr_close(a1_ctr *c) {
  * of a burst so that a ~0.3 s measurement fits in the quiet gap; the event count is read again
  * after the window and reported, so every row proves (gpe = 0) or flags (gpe > 0) its window. */
 static const char *a1_gpe_path = "/sys/firmware/acpi/interrupts/gpe42";
-static int a1_gpe_enabled = 1;
+static int a1_gpe_enabled = 1;     /* read the GPE counter at all (0 in the self-test) */
+/* Synchronise windows to the end of a GPE burst. Default 0 (free-running) since the pitfall comparison
+ * showed that the stolen time FOLLOWS a burst: synchronised windows lost more time (run fraction 0.82
+ * vs 0.99). Events inside each window are still counted when a1_gpe_enabled. */
+static int a1_gpe_do_sync = 0;
 static inline long a1_gpe_count(void) {
     if (!a1_gpe_enabled) return -1;
     FILE *f = fopen(a1_gpe_path, "r");
@@ -488,6 +492,7 @@ static inline void *a1_worker(void *vp) {
 
 /* Wait (at most ~2.5 s) for a burst to start, then until no event for 30 ms. */
 static inline void a1_gpe_sync(void) {
+    if (!a1_gpe_do_sync) return;
     long c = a1_gpe_count();
     if (c < 0) return;
     double t0 = acs_now_sec();

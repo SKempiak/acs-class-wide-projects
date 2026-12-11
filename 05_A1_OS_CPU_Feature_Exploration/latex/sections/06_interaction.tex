@@ -22,16 +22,17 @@ TLB-hungry sibling erase the benefit of huge pages, or do huge pages matter \emp
 
 \begin{knobs}
   Primary    & \code{chase} on CPU~2 over $F$ = \qty{256}{\mebi\byte}, \qty{512}{\mebi\byte}, \qty{1}{}, \qty{1.5}{},
-               \qty{2}{}, \qty{3}{\gibi\byte} (\qty{2}{\mebi\byte} pages) and \qty{256}{\mebi\byte}, \qty{1}{},
-               \qty{2}{\gibi\byte} (\qty{4}{\kibi\byte} pages) \\
+               \qty{2}{}, \qty{3}{\gibi\byte}, each with \qty{2}{\mebi\byte} and with \qty{4}{\kibi\byte} pages (two
+               processes, \code{run.sh interaction} and \code{interaction4k}; at \qty{3}{\gibi\byte} without the
+               other-page-size co-runner) \\
   Co-runner  & none; \emph{TLB-hungry}: \code{chase} over its own buffer of size $F$ with the same page size; the
                same with the other page size; \emph{compute-only}: \code{fma_indep} --- each on the sibling (CPU~12)
                and on another core (CPU~3) \\
   Metrics    & time per hop (while running), completed walks, walk-active cycles and STLB hits per hop, for
                primary and co-runner; huge-page benefit $t_{4\text{K}}/t_{2\text{M}}$ per condition \\
   Controlled & same permutation per $F$; page sizes verified for both threads' buffers; 5 repetitions $\times$ 2
-               counter sets, interleaved; burst-synchronised windows \\
-  Script     & \code{run.sh interaction} \\
+               counter sets, interleaved; free-running windows (GPE events counted) \\
+  Script     & \code{run.sh interaction}, \code{run.sh interaction4k} \\
 \end{knobs}
 
 \begin{figure}[tbp]
@@ -81,8 +82,8 @@ TLB-hungry sibling erase the benefit of huge pages, or do huge pages matter \emp
   \caption{Primary chase per condition: time per hop while running ($t$, ns), walk-active cycles per hop ($w$) for
   \qty{4}{\kibi\byte} and \qty{2}{\mebi\byte} pages, and the huge-page benefit $t_{4\text{K}}/t_{2\text{M}}$.
   ``Hungry'' = co-runner chases its own $F$-sized buffer with the same page size as the primary. Data:
-  \code{interaction_benefit.csv}.}\label{tab:interaction}
-  \IfDataExists{interaction_benefit}{%
+  \code{interaction_benefit_table.csv} (all footprints: \code{interaction_benefit.csv}).}\label{tab:interaction}
+  \IfDataExists{interaction_benefit_table}{%
   \pgfplotstabletypeset[col sep=comma,
     columns={label,cond,ns_4k,walkcyc_4k,ns_2m,walkcyc_2m,benefit},
     columns/label/.style={column name=$F$, string type},
@@ -97,11 +98,11 @@ TLB-hungry sibling erase the benefit of huge pages, or do huge pages matter \emp
     columns/benefit/.style={column name={$t_{4\text{K}}/t_{2\text{M}}$}, fixed, fixed zerofill, precision=2},
     every head row/.style={before row=\toprule, after row=\midrule},
     every last row/.style={after row=\bottomrule},
-  ]{data/interaction_benefit.csv}}
+  ]{data/interaction_benefit_table.csv}}
 \end{table}
 
 \subsection{Results}
-All \csvq{sanity}{experiment=interaction}{windows} windows were pinned with full overlap, and every buffer had the
+All \csvq{sanity}{experiment=interaction}{windows}+\csvq{sanity}{experiment=interaction4k}{windows} windows (2M and 4K primary) were pinned with full overlap, and every buffer had the
 page size it asked for, primary and co-runner (\cref{tab:sanity}).
 
 \paragraph{The STLB is shared, and fills exactly as its geometry predicts.} A huge-page primary alone does not walk
@@ -136,20 +137,26 @@ also competes for the L1/L2 that cache page-table entries, and for the two page-
 follows: \iq[1]{2g}{4k}{alone}{nsr_median}, \iq[1]{2g}{4k}{chase_same-other}{nsr_median} and
 \iq[1]{2g}{4k}{chase_same-sib}{nsr_median}~ns. At \qty{256}{\mebi\byte} the same effect is small
 (\iq[0]{256m}{4k}{alone}{walkcyc_median} $\to$ \iq[0]{256m}{4k}{chase_same-sib}{walkcyc_median} walk cycles), because
-both threads' PTEs (\qty{0.5}{\mebi\byte} each) fit the L2 and L3. An FMA sibling also raises the 4K walk cost
-at \qty{2}{\gibi\byte} (\iq[0]{2g}{4k}{fma_indep-sib}{walkcyc_median} cycles) without changing the time
-significantly (\iq[3]{2g}{4k}{fma_indep-sib}{rslow_median}$\times$, IQR
-\iq[3]{2g}{4k}{fma_indep-sib}{rslow_q25}--\iq[3]{2g}{4k}{fma_indep-sib}{rslow_q75}); the \qty{2}{\gibi\byte} 4K
-rows are the noisiest of the experiment.
+both threads' PTEs (\qty{0.5}{\mebi\byte} each) fit the L2 and L3. At \qty{3}{\gibi\byte}
+(\qty{6}{\mebi\byte} of PTEs per thread) the L3 competition dominates: the twin costs the same on the sibling and on
+another core (\iq[0]{3g}{4k}{chase_same-sib}{walkcyc_median} and \iq[0]{3g}{4k}{chase_same-other}{walkcyc_median}
+walk cycles, against \iq[0]{3g}{4k}{alone}{walkcyc_median} alone). An FMA sibling, which uses no TLB, changes the 4K
+walk cost little up to \qty{2}{\gibi\byte} (\iq[0]{2g}{4k}{fma_indep-sib}{walkcyc_median} cycles) and raises it to
+\iq[0]{3g}{4k}{fma_indep-sib}{walkcyc_median} at \qty{3}{\gibi\byte} (time \iq[3]{3g}{4k}{fma_indep-sib}{rslow_median}$\times$),
+which we cannot attribute with our counters.
 
-\paragraph{Net effect: SMT makes huge pages more valuable.} \Cref{tab:interaction} combines both sides. The
+\paragraph{Net effect: a TLB-hungry co-runner makes huge pages more valuable.} \Cref{tab:interaction} combines both sides. The
 huge-page benefit at \qty{2}{\gibi\byte} grows from \ib{2g}{alone}$\times$ alone to \ib{2g}{chase_same-other}$\times$
 with a TLB-hungry co-runner on another core and \ib{2g}{chase_same-sib}$\times$ with it on the sibling; an FMA
-sibling gives \ib{2g}{fma_indep-sib}$\times$. At \qty{1}{\gibi\byte} the effect is small
-(\ib{1g}{alone}$\to$\ib{1g}{chase_same-sib}) and at \qty{256}{\mebi\byte} absent.
+sibling gives \ib{2g}{fma_indep-sib}$\times$. At \qty{3}{\gibi\byte} the benefit grows from
+\ib{3g}{alone}$\times$ to \ib{3g}{chase_same-sib}$\times$ (sibling) and \ib{3g}{chase_same-other}$\times$ (other
+core); at \qty{1}{\gibi\byte} the effect is small (\ib{1g}{alone}$\to$\ib{1g}{chase_same-sib}) and at
+\qty{256}{\mebi\byte} absent.
 
 \paragraph{Comparison with the hypothesis.} Argument (a) is confirmed: the hungry sibling raises the 4K primary's
-walk cycles per hop, most on the sibling, and the huge-page benefit grows under SMT. Argument (b) is confirmed for
+walk cycles per hop, most on the sibling up to \qty{2}{\gibi\byte}, and the huge-page benefit grows under
+co-running; at \qty{3}{\gibi\byte} a co-runner on another core does as much damage through the shared L3, so there the
+effect is not specific to SMT. Argument (b) is confirmed for
 the walk \emph{counts}, with the threshold and magnitudes predicted from the CPUID geometry (we expected
 $\gtrsim$0.3 walks per hop at \qty{2}{}--\qty{3}{\gibi\byte}; measured 0.25 and 0.50), but its consequence was
 wrong: huge-page walks are so cheap that the benefit does not shrink. We did not predict that a 4K sibling hurts

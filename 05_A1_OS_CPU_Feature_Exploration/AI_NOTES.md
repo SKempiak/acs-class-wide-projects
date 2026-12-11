@@ -116,3 +116,39 @@ report's AI-use note.
    unaffected (L1 chase 4.139 vs 4.143 cycles/hop). There was no budget left to re-run
    everything unsynchronised; the report states this in Methodology, the pitfall section and
    Limitations instead of presenting the synchronisation as a fix.
+
+## Follow-up after orchestrator review (prompt A1_02_review_free_running_rerun.md)
+
+12. **Main batch re-run free-running.** As asked by the orchestrator's review, the
+   GPE-burst synchronisation is now off by default (`a1_gpe_do_sync = 0`, `--gpe-sync 0`,
+   `GPE_SYNC=0` in run.sh), while the GPE events inside each window are still counted (before,
+   `--gpe-sync 0` also disabled the counting, so free-running rows had gpe = -1). Re-ran
+   smt_pairs, thp_sweep, interaction (2 MiB primary), the new interaction4k (4 KiB primary at
+   the same six footprints as the 2 MiB rows; before: three), smt_ports and smt_sweep, each in
+   its own lock acquisition. Free-running windows need no wait for a burst, so the whole batch
+   took far less locked time than the synchronised one. The synchronised runs were moved to
+   data/raw/superseded/<exp>_<timestamp> and are processed with the same code into sync_*.csv;
+   rerun_compare.csv / Table "rerun" compares the headline results. Note for honesty: free-running
+   windows still contain GPE bursts (and stolen time) at random phases — the re-run reduces the
+   share of windows with run fraction < 0.95, it does not eliminate it; ref-cycles accounting and
+   cycle-based slowdowns stay necessary.
+   Result (old synchronised -> new free-running, rerun_compare.csv): windows with run fraction
+   < 0.95: smt_pairs 42 -> 26 %, smt_sweep 37 -> 26 %, thp_sweep 45 -> 27 %, but interaction
+   14 -> 24 % (that synchronised run had been the luckiest). Headline results within ~4 %:
+   fma_indep pair 1.98 -> 2.00, fma_indep+fma_dep 1.37 -> 1.39, DRAM pair 1.00 -> 1.00, stream
+   pair 1.85 -> 1.85, THP chase 1.16/1.20/1.45 -> 1.17/1.19/1.41 (1M/1G/4G), 2M walks at 2G with
+   hungry sibling 0.255 -> 0.255, huge-page benefit 2G 1.24/1.39 -> 1.22/1.35. Changed more:
+   chase-192K pair 3.64 -> 3.26 (L2 misses/hop 0.98 -> 0.85; still in the predicted 3-4x); 4K
+   walk cycles at 2G with hungry sibling 152 -> 135 (alone 84 -> 79); SMT sweep 8M other core
+   1.36 -> 1.01 (the new value is the one the L3 capacity predicts) and 16M other core
+   4.56 -> 1.92 because the *alone* 16M chase took 30 ns instead of 12.5 ns (it sits at the edge
+   of the 20 MiB L3, so the ratio depends on the rest of the machine's L3 use; the pair's absolute
+   time, ~58 ns, is the same in both runs). The text now quotes the absolute time and calls the
+   ratio fragile. New 4K interaction footprints show that at 3 GiB a hungry co-runner on another
+   core hurts as much as one on the sibling (L3 competition): benefit 1.27 -> 1.47 (sibling) /
+   1.52 (other core), so the "SMT-specific" claim was narrowed to <= 2 GiB.
+13. **Two follow-up bugs while re-processing**: (a) the old free-running mode (`--gpe-sync 0`)
+   had also switched off the per-window GPE count (gpe = -1); separated into `a1_gpe_do_sync`
+   so free-running windows still record bursts. (b) A regex edit to the comparison list in
+   process.py broke its syntax (caught by `ast.parse` before running); item names with commas
+   would also have broken pgfplotstable, which does not parse quoted CSV fields, so they use ";".

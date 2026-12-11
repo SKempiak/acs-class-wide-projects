@@ -8,18 +8,17 @@
   \item \textbf{Stolen time is removed, not prevented.} \code{nsr} (time per op while the thread ran) assumes the
         stolen intervals do not change the work done per running cycle. For core-bound kernels this holds
         (cycles per op are stable). For DRAM-bound kernels an SMI may also stall in-flight memory requests; the
-        raw \code{ns_per_op} is kept in every CSV. The burst synchronisation, meant to avoid the stolen time,
-        was shown only at the end to place windows into it; re-running all experiments without it did not fit
-        the time budget, so between \csvq{sanity}{experiment=interaction}{lt95_pct} and \csvq{sanity}{experiment=thp_sweep}{lt95_pct}\,\% of the windows per experiment have a run
-        fraction below 0.95 (minimum in \cref{tab:sanity}), and the clock in those windows is a few percent lower.
+        raw \code{ns_per_op} is kept in every CSV. Even free-running, between
+        \csvq{sanity}{experiment=interaction}{lt95_pct} and \csvq{sanity}{experiment=thp_sweep}{lt95_pct}\,\% of
+        the windows per experiment have a run fraction below 0.95 (\cref{tab:sanity}), and the clock in those
+        windows is a few percent lower; without root the source cannot be masked.
   \item \textbf{Shared machine.} Three other agents' builds and tests ran on CPUs~0/10 during our measurements,
         and a remote-desktop process used up to \qty{16}{\percent} of a CPU. Timed runs were serialised by an
         exclusive lock, but the package power and turbo budget are shared, so the clock varied by a few percent
         between configurations (the \code{coreghz} columns record it).
   \item \textbf{Sizes and repetitions were cut to fit the budget} of about an hour of locked machine time:
         5 instead of 7 repetitions (each with two counter sets) for the TLB experiments, footprints up to
-        \qty{4}{\gibi\byte} (not beyond, to keep the memory of a shared machine free), and the interaction with
-        4~KiB pages at three footprints only. Each window is \qty{200}{\milli\second}; a DRAM-bound chase makes
+        \qty{4}{\gibi\byte} (not beyond, to keep the memory of a shared machine free). Each window is \qty{200}{\milli\second}; a DRAM-bound chase makes
         about \num{2.7} million hops in it.
   \item \textbf{One microarchitecture.} STLB sharing policy, PMH count and buffer partitioning are
         Skylake/Comet-Lake specific; the explanations for the \code{fma_dep}/\code{fma_indep} asymmetry and the

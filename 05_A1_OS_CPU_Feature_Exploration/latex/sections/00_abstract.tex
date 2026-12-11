@@ -15,10 +15,10 @@ page-walk cycles; they make dense first touch 5$\times$ cheaper but cost
 \csvq[0]{fault_table}{label=1g,pages=2m}{p999_us}\,\textmu s stalls and a \csvq[0]{fault_table}{label=4g,pages=2m}{sparse_bloat}$\times$
 memory bloat for sparse touches. \textbf{Interaction:} the two siblings share the STLB, so a TLB-hungry sibling
 makes a huge-page chase walk on \csvq[2]{interaction}{label=2g,pages=2m,cond=chase_same-sib}{walks_median} of its
-hops at \qty{2}{\gibi\byte} (exactly the geometric prediction), but those walks are cheap, whereas the
-\qty{4}{\kibi\byte} chase's walk cycles nearly double; the huge-page benefit therefore grows from
+hops at \qty{2}{\gibi\byte} (as the CPUID geometry predicts), but those walks are cheap, whereas the
+\qty{4}{\kibi\byte} chase's walk cycles per hop rise from \iq[0]{2g}{4k}{alone}{walkcyc_median} to \iq[0]{2g}{4k}{chase_same-sib}{walkcyc_median}; the huge-page benefit therefore grows from
 \csvq[2]{interaction_benefit}{label=2g,cond=alone}{benefit}$\times$ to
-\csvq[2]{interaction_benefit}{label=2g,cond=chase_same-sib}{benefit}$\times$ under SMT. A firmware event storm
+\csvq[2]{interaction_benefit}{label=2g,cond=chase_same-sib}{benefit}$\times$ with the hungry twin on the sibling. A firmware event storm
 stole up to half of some measurement windows invisibly to the OS; we account for it with
-\code{ref-cycles} and cycle counts (our attempt to avoid it by timing failed), and show it, unpinned ``SMT'' pairs and silently huge ``4K'' pages as three measured pitfalls.
+\code{ref-cycles} and cycle counts (timing windows after the ACPI bursts made it worse, so all main experiments were re-run free-running), and show it, unpinned ``SMT'' pairs and silently huge ``4K'' pages as three measured pitfalls.
 \end{abstract}

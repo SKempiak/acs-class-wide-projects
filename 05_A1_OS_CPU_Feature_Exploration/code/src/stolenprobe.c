@@ -91,9 +91,8 @@ int main(int argc, char **argv) {
         printf("window,sync,gpe,cpu,run_frac,core_ghz,utime_frac,stime_frac,irqs,cpu2,run_frac2,core_ghz2,utime_frac2,stime_frac2,irqs2,tsc_ghz\n");
     for (int w = 0; w < n; w++) {
         int sync = (w & 1) == 0;
-        a1_gpe_enabled = sync;
+        a1_gpe_do_sync = sync;
         a1_gpe_sync();
-        a1_gpe_enabled = 1;
         long g0 = a1_gpe_count();
         atomic_int ready;
         atomic_init(&ready, 0);

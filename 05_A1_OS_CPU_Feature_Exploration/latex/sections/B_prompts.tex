@@ -2,8 +2,7 @@
 \section{Prompts given to the AI agent}\label{app:prompts}
 This project was implemented, measured and drafted by a Claude Opus~5.5 sub-agent. The orchestrating
 Claude Code session dispatched it with the message below (from \code{04_prompts/track_a/README.md}) and
-the two prompt files that follow, reproduced verbatim. Follow-up prompts for this project, if any, are
-added to the same folder as \code{A1_02_*.md} and listed here.
+the two prompt files that follow, reproduced verbatim. The follow-up prompt after the orchestrator's review is reproduced last.
 
 {\lstset{basicstyle=\ttfamily\scriptsize}%
 \paragraph{Dispatch message.}
@@ -23,8 +22,10 @@ report described there.
 \paragraph{\code{A1_01_os_cpu_features.md}.}
 \lstinputlisting[breaklines, basicstyle=\ttfamily\tiny, columns=fullflexible]{../../04_prompts/track_a/A1_01_os_cpu_features.md}
 
-\IfFileExists{../../04_prompts/track_a/A1_02_followup.md}{%
-\paragraph{\code{A1_02_followup.md}.}
-\lstinputlisting[breaklines, basicstyle=\ttfamily\tiny, columns=fullflexible]{../../04_prompts/track_a/A1_02_followup.md}}{}
 \end{multicols}
+\paragraph{\code{A1_02_review_free_running_rerun.md}} (follow-up after the orchestrator's review; it arrived
+as the coordinator message ``Follow-up prompt from the orchestrator: read and carry out
+\nolinkurl{/data/excalidev/repos/ACS-trackA/04_prompts/track_a/A1_02_review_free_running_rerun.md} (also include it
+verbatim in your report's prompt appendix). Reply with the short summary it asks for when done.'')
+\lstinputlisting[breaklines, basicstyle=\ttfamily\tiny, columns=fullflexible]{../../04_prompts/track_a/A1_02_review_free_running_rerun.md}
 }

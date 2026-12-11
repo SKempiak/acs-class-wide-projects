@@ -96,15 +96,21 @@ def load(d):
     """Raw rows plus the derived `nsr`: ns per op of time the thread actually ran user code
     (ns_per_op x run_frac). Wall time that firmware steals from all cores (Section 2.2) is
     removed; descheduling would be too, but ctxsw ~ 0 in every reported window."""
-    with open(os.path.join(d, "raw.csv")) as f:
-        rows = list(csv.DictReader(f))
+    rows = []
+    for dd in (d if isinstance(d, (list, tuple)) else [d]):
+        with open(os.path.join(dd, "raw.csv")) as f:
+            rows += list(csv.DictReader(f))
     for r in rows:
         rf = fnum(r.get("run_frac"))
         r["nsr"] = fnum(r["ns_per_op"]) * rf if not math.isnan(rf) else math.nan
     return rows
 
 
+PREFIX = ""   # set while processing the superseded GPE-synchronised runs ("sync_")
+
+
 def write(name, rows, cols):
+    name = PREFIX + name
     os.makedirs(OUT, exist_ok=True)
     with open(os.path.join(OUT, name), "w", newline="") as f:
         w = csv.writer(f)
@@ -445,6 +451,9 @@ def interaction(d):
                     "saved_ns": r["nsr_median"] - h["nsr_median"]})
     write("interaction_benefit.csv", ben, ["bytes", "mib", "label", "cond", "ns_4k", "ns_2m", "benefit",
                                            "walkcyc_4k", "walkcyc_2m", "saved_ns"])
+    # the report's table: the footprints where the conditions differ (1, 2, 3 GiB)
+    write("interaction_benefit_table.csv", [r for r in ben if r["label"] in ("1g", "2g", "3g")], ["bytes", "mib", "label", "cond", "ns_4k", "ns_2m", "benefit",
+          "walkcyc_4k", "walkcyc_2m", "saved_ns"])
     return d
 
 
@@ -592,6 +601,80 @@ def validate_summary():
     write("validate.csv", out, ["item", "pass", "fail", "warn", "total"])
 
 
+SYNC_RUNS = {"smt_pairs": "20261210-195513", "smt_sweep": "20261210-201302", "thp_sweep": "20261210-202529",
+             "interaction": "20261210-204240", "smt_ports": "20261210-210353"}
+
+
+def read_csv(name):
+    p = os.path.join(OUT, name)
+    return list(csv.DictReader(open(p))) if os.path.exists(p) else []
+
+
+def pick(rows, col, **kv):
+    for r in rows:
+        if all(r.get(k) == v for k, v in kv.items()):
+            return fnum(r.get(col))
+    return math.nan
+
+
+def stolen_share(d):
+    rows = load(d)
+    return 100.0 * sum(fnum(r["run_frac"]) < 0.95 for r in rows) / len(rows), \
+        pct([fnum(r["run_frac"]) for r in rows], 0.5)
+
+
+def sync_compare():
+    """The first (GPE-burst-synchronised) batch, kept in data/raw/superseded/, processed with the same
+    code into sync_*.csv, and a compact old-vs-new table of the headline results (rerun_compare.csv)."""
+    global PREFIX
+    sup = {e: os.path.join(RAW, "superseded", f"{e}_{t}") for e, t in SYNC_RUNS.items()}
+    if not all(os.path.exists(os.path.join(d, "raw.csv")) for d in sup.values()):
+        print("[sync_compare] superseded synchronised runs not found, skipped")
+        return
+    print("[superseded GPE-synchronised runs]")
+    PREFIX = "sync_"
+    try:
+        smt_pairs(sup["smt_pairs"]); smt_sweep(sup["smt_sweep"]); thp_sweep(sup["thp_sweep"])
+        interaction(sup["interaction"]); smt_ports(sup["smt_ports"])
+    finally:
+        PREFIX = ""
+    items = [
+        ("smt", "fma\\_indep pair, sibling (slowdown)", "smt_pairs.csv", "rslow_median", dict(primary="fma_indep", co="fma_indep", place="sib")),
+        ("smt", "fma\\_indep + fma\\_dep sibling", "smt_pairs.csv", "rslow_median", dict(primary="fma_indep", co="fma_dep", place="sib")),
+        ("smt", "chase 192K pair, sibling", "smt_pairs.csv", "rslow_median", dict(primary="chase@192k", co="chase@192k", place="sib")),
+        ("smt", "DRAM chase pair, sibling", "smt_pairs.csv", "rslow_median", dict(primary="chase@512m", co="chase@512m", place="sib")),
+        ("smt", "stream + fma\\_dep sibling", "smt_pairs.csv", "rslow_median", dict(primary="stream@512m", co="fma_dep", place="sib")),
+        ("smt", "stream pair, sibling", "smt_pairs.csv", "rslow_median", dict(primary="stream@512m", co="stream@512m", place="sib")),
+        ("smt", "chase 224K twin, sibling (sweep)", "smt_sweep.csv", "rslow_median", dict(label="224k", place="sib")),
+        ("smt", "chase 16M twin, other core (sweep)", "smt_sweep.csv", "rslow_median", dict(label="16m", place="other")),
+        ("thp", "THP speedup, chase 1M", "thp_speedup.csv", "speedup_median", dict(kernel="chase", label="1m")),
+        ("thp", "THP speedup, chase 1G", "thp_speedup.csv", "speedup_median", dict(kernel="chase", label="1g")),
+        ("thp", "THP speedup, chase 4G", "thp_speedup.csv", "speedup_median", dict(kernel="chase", label="4g")),
+        ("thp", "THP speedup, gather 4G", "thp_speedup.csv", "speedup_median", dict(kernel="gather", label="4g")),
+        ("thp", "walks/hop, chase 4G, 2M pages", "thp_sweep.csv", "walks_median", dict(kernel="chase", label="4g", pages="2m")),
+        ("int", "2M walks/hop, 2G, hungry sibling", "interaction.csv", "walks_median", dict(label="2g", pages="2m", cond="chase_same-sib")),
+        ("int", "4K walk cycles/hop, 2G, hungry sibling", "interaction.csv", "walkcyc_median", dict(label="2g", pages="4k", cond="chase_same-sib")),
+        ("int", "huge-page benefit, 2G, alone", "interaction_benefit.csv", "benefit", dict(label="2g", cond="alone")),
+        ("int", "huge-page benefit, 2G, hungry sibling", "interaction_benefit.csv", "benefit", dict(label="2g", cond="chase_same-sib")),
+    ]
+    out = []
+    for grp, name, f, col, kv in items:
+        old = pick(read_csv("sync_" + f), col, **kv)
+        new = pick(read_csv(f), col, **kv)
+        out.append({"group": grp, "key": f"{grp}{len(out)}", "item": name.replace(", ", "; "), "sync": old, "free": new,
+                    "change_pct": 100.0 * (new / old - 1) if old == old and old and new == new else ""})
+    # share of stolen windows
+    for e in ("smt_pairs", "smt_sweep", "thp_sweep", "interaction"):
+        nd = newest(e)
+        if not nd:
+            continue
+        o, om = stolen_share(sup[e])
+        n, nm = stolen_share(nd if e != "interaction" or not newest("interaction4k") else [nd, newest("interaction4k")])
+        out.append({"group": "stolen", "key": "stolen-" + e, "item": f"{e.replace('_', chr(92) + '_')}: windows with run fraction $<$0.95 (\\%)",
+                    "sync": o, "free": n, "change_pct": ""})
+    write("rerun_compare.csv", out, ["group", "key", "item", "sync", "free", "change_pct"])
+
+
 def main():
     run = None
     if len(sys.argv) > 2 and sys.argv[1] == "--run":
@@ -605,14 +688,22 @@ def main():
             print(f"[{exp}] no raw data, skipped")
             continue
         print(f"[{exp}] {os.path.relpath(d, ROOT)}")
-        fn(d)
         used.append({"experiment": exp, "run": os.path.basename(d)})
-        dirs.append((exp, d))
+        if exp == "interaction":
+            d4 = newest("interaction4k", run)
+            if d4:
+                print(f"[interaction4k] {os.path.relpath(d4, ROOT)}")
+                used.append({"experiment": "interaction4k", "run": os.path.basename(d4)})
+                dirs.append(("interaction4k", d4))
+                d = [d, d4]
+        fn(d)
+        dirs.append((exp, d if isinstance(d, str) else d[0]))
     sup = os.path.join(RAW, "superseded", "smt_pairs_20261210-194315")
     if os.path.exists(os.path.join(sup, "raw.csv")):
         print("[superseded smt_pairs, no GPE synchronisation]")
         smt_pairs(sup, prefix="superseded_")
     sanity(dirs)
+    sync_compare()
     validate_summary()
     write("runs.csv", used, ["experiment", "run"])
 

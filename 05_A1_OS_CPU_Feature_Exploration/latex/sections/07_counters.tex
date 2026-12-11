@@ -53,11 +53,11 @@ counters do not move either.
   \end{tabular}
 \end{table}
 
-\subsection{Follow-up: why does a dependent FMA chain slow its sibling by 37\,\%?}\label{sec:smt-ports}
+\subsection{Follow-up: why does a dependent FMA chain slow its sibling by almost 40\,\%?}\label{sec:smt-ports}
 \newcommand{\pq}[4][2]{\csvq[#1]{smt_ports}{kernel=#2,co=#3}{#4}}
 The refuted prediction of \cref{sec:smt} was based on port sharing: a \code{fma_dep} sibling issues one FMA
 every 4 cycles, i.e.\ uses 1/8 of the two FMA ports, so \code{fma_indep} should lose about
-\qty{12}{\percent}, not \qty{37}{\percent}. We tested this in a separate run (\code{run.sh smt_ports}, run
+\qty{12}{\percent}, not the measured \smtsl{fma_indep}{fma_dep}{sib}$\times$. We tested this in a separate run (\code{run.sh smt_ports}, run
 \rawrun{smt_ports}, 14 windows per pair over two event sets) with \code{uops_dispatched_port.port_0/1/5} and
 \code{resource_stalls.any} (cycles in which allocation stalled because the reservation station, ROB or a buffer
 was full) for both threads (\cref{tab:ports}). Three findings:

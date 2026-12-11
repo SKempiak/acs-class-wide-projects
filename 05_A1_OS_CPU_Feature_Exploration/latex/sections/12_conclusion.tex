@@ -15,9 +15,12 @@
   \item \textbf{SMT and huge pages interact through the shared STLB and page walkers}: the sibling halves each
         thread's TLB reach exactly as the CPUID geometry predicts, which hurts \qty{4}{\kibi\byte} pages far more than
         \qty{2}{\mebi\byte} pages. Huge pages are therefore worth more on an SMT core
-        (\ib{2g}{alone}$\times\to$\ib{2g}{chase_same-sib}$\times$ at \qty{2}{\gibi\byte}).
+        (\ib{2g}{alone}$\times\to$\ib{2g}{chase_same-sib}$\times$ at \qty{2}{\gibi\byte}); at \qty{3}{\gibi\byte}
+        a TLB-hungry co-runner on any core raises the benefit, through the shared L3.
   \item \textbf{Measurement lesson:} on this machine wall-clock time was not a trustworthy measure of the work
         done, because firmware stole time from all cores without the kernel noticing. Recording \code{ref-cycles}
         next to \code{cycles} and wall time in every window turned an unexplained slowdown into a measurable
         quantity.
+        Our first remedy, timing windows after the ACPI bursts, made it worse; free-running windows plus
+        \code{ref-cycles} accounting are what worked (\cref{tab:rerun}).
 \end{itemize}

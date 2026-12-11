@@ -39,7 +39,7 @@ end-to-end checks in \code{validate.sh}.
   \centering\small
   \caption{Per-window checks over every reported timed window: windows whose threads were on their CPUs at start
   and end (of those pinned), smallest co-runner overlap, context switches of the primary per window (median /
-  max), windows with an ACPI GPE event (excluding the deliberately unsynchronised pitfall runs), smallest counter
+  max), windows containing ACPI GPE events (free-running windows are not filtered; in the pitfall run the free-running rows did not count them), smallest counter
   coverage, smallest huge-page fraction of a \qty{2}{\mebi\byte} buffer, largest of a \qty{4}{\kibi\byte} buffer, and
   the smallest run fraction and the share of windows with a run fraction below 0.95 (\cref{sec:stolen}). Data: \code{sanity.csv}.}\label{tab:sanity}
   \IfDataExists{sanity}{\resizebox{\linewidth}{!}{%

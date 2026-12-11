@@ -8,7 +8,7 @@ compile time from the processed CSVs in \code{latex/data/} (synced from \code{co
 cd 05_A1_OS_CPU_Feature_Exploration/code
 make && taskset -c 0,10 make test           # build (-Wall -Wextra) + checks, see Section 3
 L=/tmp/claude-1000/s/135918132432/scratchpad/bench.lock   # shared lock on the test machine
-for e in smt_pairs smt_ports smt_sweep thp_sweep fault interaction pitfall; do
+for e in smt_pairs smt_ports smt_sweep thp_sweep fault interaction interaction4k pitfall; do
   flock -w 3600 $L scripts/run.sh $e        # one experiment per lock acquisition
 done
 scripts/run.sh process                      # raw -> data/processed (Python 3 stdlib)
@@ -19,9 +19,8 @@ Knobs (\code{REPS}, \code{REPS_TLB}, \code{MS}, \code{WARM_MS}, \code{CPU}, \cod
 \code{SEED}) are documented in \code{scripts/run.sh} and \code{code/README.md}. Each raw run directory holds
 \code{raw.csv} (one row per measured window), \code{env.txt} (environment, THP settings, topology, load average and
 top processes before and after) and \code{commands.txt} (the exact \code{a1bench}/\code{faultbench} command lines).
-Superseded runs (\cref{sec:ai-use}) are kept under \code{data/raw/superseded/}. The \code{smt_ports} follow-up was run
-after the main batch with the binary rebuilt to include the port event sets; the code of all other kernels and
-event sets was unchanged.
+Superseded runs (\cref{sec:ai-use}) are kept under \code{data/raw/superseded/}. All reported runs except \code{fault} and \code{pitfall} are the free-running re-run (\cref{sec:pitfall});
+\code{fault} does not use the window harness, and \code{pitfall} measures both modes on purpose.
 
 \begin{table}[h]
   \centering\small
@@ -35,9 +34,10 @@ event sets was unchanged.
     \Cref{fig:smt-sweep} & \rawrun{smt_sweep} \\
     \Cref{fig:thp,fig:thp-counters}, \cref{tab:thp}, \cref{tab:counters} (THP rows) & \rawrun{thp_sweep} \\
     \Cref{tab:fault} & \rawrun{fault} \\
-    \Cref{fig:interaction}, \cref{tab:interaction} & \rawrun{interaction} \\
+    \Cref{fig:interaction}, \cref{tab:interaction} & \rawrun{interaction}, \rawrun{interaction4k} \\
     \Cref{tab:pitfall-pages,tab:pitfall-unpinned,tab:pitfall-gpe} & \rawrun{pitfall} \\
     \Cref{tab:sanity} & all of the above \\
+    \Cref{tab:rerun} (synchronised column) & \code{superseded/}\{\code{smt_pairs_20261210-195513}, \code{smt_sweep_20261210-201302}, \code{thp_sweep_20261210-202529}, \code{interaction_20261210-204240}, \code{smt_ports_20261210-210353}\} \\
     Stolen-time evidence (\cref{sec:pitfall}) & \code{superseded/smt_pairs_20261210-194315}, \code{superseded/smt_pairs_20261210-195002} \\
     \Cref{sec:validation} pass counts & \code{validate/}\csvget\aoV{validate}{item=file}{pass}\texttt{\aoV} \\
     \bottomrule

@@ -25,7 +25,7 @@
  * per repetition; counter columns are the union of all events (nan when not in the row's set).
  * Configurations are interleaved: rep r runs every configuration once, in reversed order on
  * odd reps, so slow drift (turbo, temperature) spreads over all configurations.
- * --gpe-sync 1 (default): start every window right after an ACPI GPE burst (see a1_gpe_sync in
+ * --gpe-sync 0 (default, free-running) | 1: 1 starts every window right after an ACPI GPE burst (a1_gpe_sync in
  * a1.h); column `gpe` = events inside the window (0 = undisturbed).
  */
 #include "a1.h"
@@ -103,7 +103,7 @@ int main(int argc, char **argv) {
         else if (OPT("--ev")) snprintf(ev_s, sizeof ev_s, "%s", v);
         else if (OPT("--seed")) seed = strtoull(v, NULL, 10);
         else if (OPT("--tag")) snprintf(tag, sizeof tag, "%s", v);
-        else if (OPT("--gpe-sync")) a1_gpe_enabled = atoi(v);
+        else if (OPT("--gpe-sync")) a1_gpe_do_sync = atoi(v);
         else if (!strcmp(a, "--header")) header = 1;
         else usage();
 #undef OPT

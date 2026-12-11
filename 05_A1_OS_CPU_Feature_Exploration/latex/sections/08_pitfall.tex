@@ -96,9 +96,25 @@ cycles per op, which are identical in both modes
 (\csvq[3]{pitfall_gpe}{tag=gpesync}{cyc_median} vs.\ \csvq[3]{pitfall_gpe}{tag=nosync}{cyc_median}), are
 reported next to them. Time while running is still \qty{2}{\percent} higher in the synchronised windows,
 because the core clock is also lower right after a burst
-(\csvq[2]{stolen}{sync=1}{core_ghz_median} vs.\ \csvq[2]{stolen}{sync=0}{core_ghz_median}~GHz). All configurations
-of an experiment were measured with the same synchronisation and interleaved, so the bias is common to
-numerator and denominator of every slowdown; it adds variance, which the IQRs show.
+(\csvq[2]{stolen}{sync=1}{core_ghz_median} vs.\ \csvq[2]{stolen}{sync=0}{core_ghz_median}~GHz).
+\emph{Second correction:} the synchronised design was dropped and every main experiment was re-run
+free-running with the same configurations, interleaving and repetitions; the synchronised runs are kept in
+\code{data/raw/superseded/}. \Cref{tab:rerun} compares the two. Free-running windows still contain bursts
+at random phases, so stolen time is reduced, not gone: the share of windows that lost more than
+\qty{5}{\percent} of their wall time fell from \csvq{rerun_compare}{key=stolen-smt_pairs}{sync}--\csvq{rerun_compare}{key=stolen-thp_sweep}{sync}\,\%
+to \csvq{rerun_compare}{key=stolen-smt_pairs}{free}--\csvq{rerun_compare}{key=stolen-thp_sweep}{free}\,\%
+for the SMT and THP experiments, while for the interaction, which had been the least affected synchronised run,
+it rose to \csvq{rerun_compare}{key=stolen-interaction}{free}\,\%.
+Thanks to the \code{ref-cycles} accounting most headline results agree within a few percent. Three changed by
+more: the L2-thrashing pair (\csvq[2]{rerun_compare}{key=smt2}{sync}$\to$\csvq[2]{rerun_compare}{key=smt2}{free}, still inside
+the predicted 3--4$\times$), the 4K walk cycles with a hungry sibling at \qty{2}{\gibi\byte}
+(\csvq[0]{rerun_compare}{key=int14}{sync}$\to$\csvq[0]{rerun_compare}{key=int14}{free}; the
+alone value moved too, so the benefit changes by only
+\csvq[1]{rerun_compare}{key=int16}{change_pct}\,\%), and the
+\qty{16}{\mebi\byte} point of the SMT sweep, where the \emph{alone} chase itself sits at the edge of the L3
+(\cref{sec:smt}). The 8~MiB other-core point also moved, from \csvq[2]{sync_smt_sweep}{label=8m,place=other}{rslow_median}
+to \csvq[2]{smt_sweep}{label=8m,place=other}{rslow_median}$\times$; the new value is the one the L3 capacity predicts
+($2\times\qty{8}{\mebi\byte}<\qty{20}{\mebi\byte}$). No conclusion of the report changed.
 
 \begin{table}[tbp]
   \centering\small
@@ -126,4 +142,24 @@ numerator and denominator of every slowdown; it adds variance, which the IQRs sh
     L1 chase: cycles/hop                  & \csviqr[3]{pitfall_gpe}{tag=gpesync}{cyc} & \csviqr[3]{pitfall_gpe}{tag=nosync}{cyc} \\
     \bottomrule
   \end{tabular}}
+\end{table}
+
+\begin{table}[tbp]
+  \centering\small
+  \caption{Headline results of the superseded GPE-synchronised batch vs.\ the free-running re-run that the report
+  uses (medians; slowdowns and speedups are ratios of time per op while running). Last rows: share of windows
+  with run fraction below 0.95. Data: \code{rerun_compare.csv} (\code{sync_*.csv} for the full old results).}\label{tab:rerun}
+  \IfDataExists{rerun_compare}{%
+  \pgfplotstabletypeset[col sep=comma,
+    columns={item,sync,free,change_pct},
+    columns/item/.style={column name=result, string type, column type=l},
+    columns/sync/.style={column name={synchronised}, fixed, fixed zerofill, precision=2},
+    columns/free/.style={column name={free-running}, fixed, fixed zerofill, precision=2},
+    columns/change_pct/.style={column name={change (\%)}, fixed, fixed zerofill, precision=1, empty cells with={--}},
+    empty cells with={--},
+    every head row/.style={before row=\toprule, after row=\midrule},
+    every row no 7/.style={after row=\midrule}, every row no 12/.style={after row=\midrule},
+    every row no 16/.style={after row=\midrule},
+    every last row/.style={after row=\bottomrule},
+  ]{data/rerun_compare.csv}}
 \end{table}

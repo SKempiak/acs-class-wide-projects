@@ -31,7 +31,7 @@ cost when memory is first touched?
                between them; \code{fault}: first touch of 64~MiB--4~GiB (one byte per \qty{4}{\kibi\byte}, every touch
                timed with \code{rdtscp}) and a sparse touch (one byte per \qty{2}{\mebi\byte}) \\
   Controlled & CPU~2, alone; same binary, permutation and page-table layout apart from the leaf level; page size
-               verified per buffer (\code{AnonHugePages}); burst-synchronised windows \\
+               verified per buffer (\code{AnonHugePages}); free-running windows (GPE events counted) \\
   Metrics    & time per access (while running); completed page walks and page-walk-active cycles
                (\code{dtlb_load_misses.walk_completed}, \code{.walk_active}) and STLB hits per access; fault
                count, first-touch time, per-touch latency tail, resident memory \\

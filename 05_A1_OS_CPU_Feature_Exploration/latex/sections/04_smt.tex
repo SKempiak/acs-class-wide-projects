@@ -40,7 +40,7 @@ on what the threads do?
                its own buffer of the same size \\
   Controlled & pinned CPUs (verified), \qty{2}{\mebi\byte} pages for every buffer (so the TLB does not
                confound cache effects), same binary and buffers for all placements, interleaved repetitions,
-               burst-synchronised windows \\
+               free-running windows (GPE events counted) \\
   Metrics    & time per op while running (\code{nsr}), slowdown vs.\ alone in the same repetition, core
                cycles per op, L1/L2 load misses per op, true clock (cycles/ref-cycles) \\
   Script     & \code{run.sh smt_pairs}, \code{run.sh smt_sweep} \\
@@ -124,8 +124,9 @@ on what the threads do?
 \subsection{Results}
 \Cref{tab:smt-matrix} is the full slowdown matrix on the sibling, \cref{fig:smt-pairs} the homogeneous pairs on
 both placements, and \cref{fig:smt-sweep} the chase footprint sweep. Every window passed its checks (pinned,
-co-runner overlap $=1$, no GPE event, $\le$\csvq{sanity}{experiment=smt_pairs}{ctxsw_max} context switches;
-\cref{tab:sanity}). The core clock while running was
+co-runner overlap $=1$, $\le$\csvq{sanity}{experiment=smt_pairs}{ctxsw_max} context switches;
+\cref{tab:sanity}); \csvq{sanity}{experiment=smt_pairs}{gpe_hit} of the \csvq{sanity}{experiment=smt_pairs}{windows} free-running
+windows contained an ACPI burst, which the run-fraction accounting handles. The core clock while running was
 \csvq[2]{smt_pairs}{primary=fma_indep,co=none,place=alone}{coreghz_median}~GHz alone and within a few percent of
 that in every configuration, so cycle-based and time-based slowdowns agree (both are in \code{smt_pairs.csv}).
 
@@ -156,9 +157,12 @@ sibling, because the twin's working set occupies the other half. At \qty{32}{\ki
 at \qty{224}{\kibi\byte}, with \csvq[2]{smt_sweep}{label=224k,place=sib}{l2miss_median} L2 misses per hop). Once a
 single thread misses the L2 anyway (\qty{1}{\mebi\byte} and up) the sibling costs little
 (\swsl{1m}{sib}$\times$). The twin on \emph{another core} shares only the L3 and tracks the alone curve until
-$2F$ exceeds the \qty{20}{\mebi\byte} L3: \swsl{8m}{other}$\times$ at \qty{8}{\mebi\byte} and \swsl{16m}{other}$\times$
-at \qty{16}{\mebi\byte}, where the alone chase still hits the L3 (\csvq[1]{smt_sweep}{label=16m,place=alone}{nsr_median}~ns)
-but the pair spills to DRAM (\csvq[1]{smt_sweep}{label=16m,place=other}{nsr_median}~ns). Beyond the L3 both
+$2F$ exceeds the \qty{20}{\mebi\byte} L3: \swsl{8m}{other}$\times$ at \qty{8}{\mebi\byte}, but at \qty{16}{\mebi\byte}
+the pair runs at \csvq[1]{smt_sweep}{label=16m,place=other}{nsr_median}~ns per hop, close to DRAM latency. The
+\emph{ratio} at \qty{16}{\mebi\byte} (\swsl{16m}{other}$\times$) is fragile, because a single \qty{16}{\mebi\byte}
+chase is itself at the edge of the L3: it took \csvq[1]{smt_sweep}{label=16m,place=alone}{nsr_median}~ns alone in
+this run but \csvq[1]{sync_smt_sweep}{label=16m,place=alone}{nsr_median}~ns in the superseded one (\cref{tab:rerun}),
+depending on how much of the shared L3 the rest of the machine was using. Beyond the L3 both
 placements cost nothing again (\swsl{256m}{sib}, \swsl{256m}{other}). Two L1-resident chases (\qty{16}{\kibi\byte}
 each, \qty{32}{\kibi\byte} together) just fit: \smtsl{chase@16k}{chase@16k}{sib}$\times$ with
 \csvq[3]{smt_pairs}{primary=chase@16k,co=chase@16k,place=sib}{l1miss_median} L1 misses per hop.
@@ -186,6 +190,6 @@ share the partitioned buffers (\smtsl{stream@512m}{stream@512m}{sib}$\times$).
 \paragraph{Comparison with the hypothesis.} Confirmed: port halving for \code{fma_indep} pairs (2.0), free
 co-running of latency-bound chains (FMA and DRAM chase), L2 capacity interference of 3--4$\times$ only on the
 sibling, and placement-independent DRAM contention. Refuted: the \code{fma_dep}+\code{fma_indep} asymmetry
-(1.37 instead of 1.07; the port counters of \cref{sec:smt-ports} show that it is not port capacity), and we did not predict the $\approx$1.2$\times$ partitioning cost for the streaming
+(\smtsl{fma_indep}{fma_dep}{sib} instead of 1.07; the port counters of \cref{sec:smt-ports} show that it is not port capacity), and we did not predict the $\approx$1.2$\times$ partitioning cost for the streaming
 kernel next to an idle-ish sibling. An unexplained small effect: an L1 chase runs
-\smtsl{chase@16k}{fma_indep}{sib}$\times$ (2\,\% \emph{faster}, in cycles too) next to an FMA sibling.
+\smtsl{chase@16k}{fma_indep}{sib}$\times$ (1--2\,\% \emph{faster}, in cycles too) next to an FMA sibling.

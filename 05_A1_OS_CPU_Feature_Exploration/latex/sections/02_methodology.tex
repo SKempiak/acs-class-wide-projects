@@ -55,11 +55,12 @@ cores and the power budget. Our first timed run exposed a larger problem: in ran
 frequency ($\text{cycles:u}/t$) fell from \qty{4.8}{} to \qty{2.6}{\giga\hertz} with unchanged cycles per op, no
 context switches, and the same value on two different cores. The machine has an ACPI event storm (GPE~\code{0x42}:
 bursts of 100--140 events about once per second) during which firmware takes time from every core without the
-kernel noticing (\cref{sec:pitfall}). We cannot mask it. (1) Every window starts right after a burst ends (the harness polls
-\code{/sys/firmware/acpi/interrupts/gpe42}; no synchronised window contains a GPE event). The final pitfall run showed
-that this did \emph{not} avoid the stolen time, which follows the burst, but moved more windows into it
-(\cref{sec:pitfall}); it was applied to every configuration alike, so it adds variance, not bias, and the
-following two measures are what make the results valid. (2) A separate \code{ref-cycles:u} counter, which ticks at the TSC rate only while
+kernel noticing (\cref{sec:pitfall}). We cannot mask it. (1) All reported windows are \emph{free-running}: they start whenever the
+previous one ends, and the number of GPE events inside each window is recorded
+(\code{/sys/firmware/acpi/interrupts/gpe42}). Our first batch instead started every window right after a burst;
+the pitfall comparison showed that the stolen time \emph{follows} a burst, so that design moved windows into it,
+and all main experiments were re-run free-running (\cref{sec:pitfall}, \cref{tab:rerun}).
+(2) A separate \code{ref-cycles:u} counter, which ticks at the TSC rate only while
 the thread runs user code, gives the \emph{run fraction} $\rho=\text{ref}/(t\cdot f_\text{TSC})$ and the true
 clock $\text{cycles}/\text{ref}\cdot f_\text{TSC}$ of every window; (3) slowdowns use the time per op
 \emph{while running}, $t\rho$, computed per repetition against the alone run of the same repetition, and

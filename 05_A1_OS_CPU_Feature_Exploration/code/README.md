@@ -51,14 +51,16 @@ make -C ../.. a1                            # report
 | `smt_sweep` | pointer chase 16 KiB – 256 MiB, alone / sibling / other core | Mechanism 1 |
 | `thp_sweep` | chase + gather, 4k vs 2m, 1 MiB – 4 GiB, walk counters | Mechanism 2 |
 | `fault` | first-touch time, per-touch latency tail, bloat | Mechanism 2 (cost) |
-| `interaction` | chase + {TLB-hungry, other-page-size, FMA} co-runner, 4k vs 2m | Interaction |
+| `interaction` | chase (2 MiB pages) + {TLB-hungry, other-page-size, FMA} co-runner, 256 MiB – 3 GiB | Interaction |
+| `interaction4k` | the same with the primary on 4 KiB pages (merged with `interaction` by process.py) | Interaction |
 | `pitfall` | page policy without/late `madvise`; unpinned pairs; GPE sync on/off; `stolenprobe` | AI-resilience checkpoint |
 
 ## Knobs
 
 Environment variables of `run.sh`: `REPS=7` (repetitions), `REPS_TLB=5` (thp_sweep, interaction,
 each with two counter sets), `MS=200` (window), `WARM_MS=50`, `CPU=2 SIB=12 OTHER=3`,
-`CPUSET=1-9,11-19`, `SEED=20261210`. `a1bench --help`-style usage is printed on a bad option;
+`CPUSET=1-9,11-19`, `SEED=20261210`, `GPE_SYNC=0` (free-running windows; 1 = start each window after an ACPI
+burst, the superseded design of the first batch). `a1bench --help`-style usage is printed on a bad option;
 the main options are `--kernels`, `--bytes`, `--pages 4k,2m,default,late`, `--co none,chase@1g:4k,…`,
 `--place sib,other,unpinned`, `--ev cache,tlb,stlb,mem,ports,ports2`, `--gpe-sync 1|0`.
 
@@ -68,7 +70,7 @@ the main options are `--kernels`, `--bytes`, `--pages 4k,2m,default,late`, `--co
 data/raw/<experiment>/<YYYYmmdd-HHMMSS>/raw.csv       one row per measured window (a1bench/faultbench output)
 data/raw/<experiment>/<YYYYmmdd-HHMMSS>/env.txt       environment, load average and top processes before/after
 data/raw/<experiment>/<YYYYmmdd-HHMMSS>/commands.txt  exact commands
-data/raw/superseded/                                   first run without GPE synchronisation (kept as evidence)
+data/raw/superseded/                                   first run (wall clock only) and the GPE-synchronised batch (-> sync_*.csv, rerun_compare.csv)
 data/raw/validate/                                     saved `make test` output
 data/processed/*.csv                                   inputs of every figure, table and quoted number
 ```
