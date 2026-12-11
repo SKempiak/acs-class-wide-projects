@@ -1,0 +1,93 @@
+%% Macros shared by all ACS reports.  \input{../../00_common/latex/macros} after the preamble.
+
+% ================================================================ draft / final
+% Draft (default): rubric boxes are shown and missing data is drawn as a placeholder.
+% Final (`make final`): rubric boxes are hidden; TODOs and missing data raise LaTeX warnings.
+\newif\ifacsdraft
+\acsdrafttrue
+\ifdefined\acsfinal \acsdraftfalse \fi
+
+% ================================================================ identity
+\newcommand{\acsauthor}{Samson Kempiak}
+\newcommand{\acsemail}{kempis@rpi.edu}
+\newcommand{\acscourse}{ECSE 4320/6320 Advanced Computer Systems}
+\newcommand{\acsdue}{October 21, 2026}
+\newcommand{\coderepo}{\href{https://github.com/SKempiak/ACS-Code}{\texttt{github.com/SKempiak/ACS-Code}}}
+
+% ================================================================ writing aids
+% \todo{...}   something still to write
+% \tbd         a number not measured yet
+% \code{...}   file names, commands, flags (underscores are fine)
+\newcommand{\todo}[1]{%
+  \ifacsdraft\else\PackageWarning{acs}{Unresolved TODO}\fi
+  \textcolor{red}{\textbf{[TODO:} #1\textbf{]}}}
+\newcommand{\tbd}{%
+  \ifacsdraft\else\PackageWarning{acs}{Unmeasured value (\string\tbd)}\fi
+  \textcolor{orange}{\textbf{??}}}
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+
+% Rubric reminder at the top of a section (draft only):  \rubric{Category}{points}{what is graded}
+\newtcolorbox{acsrubricbox}{colback=blue!4, colframe=blue!45, boxrule=0.4pt, arc=1pt,
+  left=4pt, right=4pt, top=2pt, bottom=2pt, fontupper=\small}
+\newcommand{\rubric}[3]{%
+  \ifacsdraft\begin{acsrubricbox}\textbf{Rubric --- #1 (#2 pts).} #3\end{acsrubricbox}\fi}
+
+% Pre-experiment hypothesis (common requirement): write and commit it before measuring.
+\newtcolorbox{hypothesis}{breakable, colback=black!3, colframe=black!45, boxrule=0.4pt, arc=1pt,
+  left=4pt, right=4pt, top=2pt, bottom=2pt, fonttitle=\bfseries\small,
+  title={Hypothesis (from first principles, then compared with the data)}}
+
+% Experiment setup table: one "Knob & value \\" row per line.
+%   \begin{knobs}
+%     Fixed  & kernel = SAXPY, float32 \\
+%     Varied & $N = 2^{8} \ldots 2^{26}$ \\
+%   \end{knobs}
+\newenvironment{knobs}
+  {\par\smallskip\noindent\small\tabularx{\linewidth}{@{}>{\bfseries}l X@{}}\toprule}
+  {\bottomrule\endtabularx\par\smallskip}
+
+% ================================================================ data & plots
+% Processed CSVs live in <project>/latex/data/<name>.csv (00_common/code/scripts/sync_data.sh).
+%
+%   \IfDataExists{baseline}{<tikzpicture using data/baseline.csv>}
+%
+% draws the plot when the file exists, otherwise a placeholder box.
+\newcommand{\acsmissing}[1]{%
+  \ifacsdraft\else\PackageWarning{acs}{Missing data file #1}\fi
+  \fbox{\parbox[c][0.22\textheight][c]{0.9\linewidth}{\centering\small\color{black!55}%
+    Data pending: \texttt{\detokenize{#1}}\\[3pt]
+    run the experiment in the project's \texttt{code/}, then \texttt{00_common/code/scripts/sync\_data.sh}}}}
+\newcommand{\IfDataExists}[2]{\IfFileExists{data/#1.csv}{#2}{\acsmissing{data/#1.csv}}}
+
+\pgfplotsset{
+  % Base style for every report plot.
+  acs/.style={
+    width=\linewidth, height=0.55\linewidth,
+    grid=major, grid style={black!10},
+    legend cell align=left, legend style={font=\footnotesize},
+    label style={font=\small}, tick label style={font=\footnotesize},
+    unbounded coords=discard,
+    table/col sep=comma,
+  },
+  % Keep only rows where column #1 equals #2. Repeat the key to filter on several columns:
+  %   \addplot table[x=n, y=ns_per_elem_median, only if={variant}{autovec}, only if={kernel}{saxpy}] {data/baseline.csv};
+  /pgfplots/table/only if/.style 2 args={
+    /pgfplots/x filter/.append code={%
+      \edef\acsFilterValue{\thisrow{#1}}%
+      \edef\acsFilterWant{#2}%
+      \ifx\acsFilterValue\acsFilterWant\else\def\pgfmathresult{inf}\fi
+    },
+  },
+  % Error bars spanning the interquartile range of a summarized value (tools/summarize columns):
+  %   \addplot+[iqr bars] table[x=n, y=ns_per_elem_median, iqr of=ns_per_elem] {...};
+  iqr bars/.style={error bars/.cd, y dir=both, y explicit},
+  /pgfplots/table/iqr of/.style={
+    y error plus expr={\thisrow{#1_q75}-\thisrow{#1_median}},
+    y error minus expr={\thisrow{#1_median}-\thisrow{#1_q25}},
+  },
+}
+
+% Vertical annotation inside an axis, e.g. cache-level boundaries:  \acsvline{32768}{L1d}
+\newcommand{\acsvline}[2]{%
+  \draw[densely dashed, black!50] ({axis cs:#1,1}|-{rel axis cs:0,0}) -- ({axis cs:#1,1}|-{rel axis cs:0,1})
+    node[pos=0.98, anchor=east, rotate=90, font=\scriptsize, fill=white, inner sep=1pt] {#2};}

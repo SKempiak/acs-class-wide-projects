@@ -42,7 +42,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 ROOT="$(pwd)"
-CODE_ROOT="$(cd ../../common/code && pwd)"   # shared tools and scripts
+CODE_ROOT="$(cd ../../00_common/code && pwd)"   # shared tools and scripts
 SUMMARIZE="$CODE_ROOT/build/tools/summarize"
 BLK="$ROOT/build/blkbench"
 SAFE="$ROOT/scripts/safety.sh"

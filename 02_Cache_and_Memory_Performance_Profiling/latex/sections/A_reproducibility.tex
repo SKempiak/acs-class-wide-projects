@@ -7,14 +7,14 @@ Code, scripts, raw and processed data, and this report live in one repository, i
 \begin{lstlisting}[language=bash]
 gh repo clone SKempiak/ACS-Code ACS && cd ACS
 git checkout d1e7b4b7fc69
-make tools                                          # common/code/build/tools/summarize
+make tools                                          # 00_common/code/build/tools/summarize
 # build mem_latency mem_bandwidth mem_loaded kernel_miss; run the validate.sh sanity checks
 make -C Cache_and_Memory_Performance_Profiling/code
 make -C Cache_and_Memory_Performance_Profiling/code test
-common/code/scripts/collect_env.sh --tex > common/latex/system_info.tex
+00_common/code/scripts/collect_env.sh --tex > 00_common/latex/system_info.tex
 Cache_and_Memory_Performance_Profiling/code/scripts/run.sh zero_queue pattern rw_mix intensity \
     working_set cache_miss tlb pitfall mlc clock_check   # or: run.sh all (CPU_PIN=2 by default)
-common/code/scripts/sync_data.sh Cache_and_Memory_Performance_Profiling
+00_common/code/scripts/sync_data.sh Cache_and_Memory_Performance_Profiling
 make memory
 \end{lstlisting}
 

@@ -19,7 +19,7 @@
  * `ctr_cover` so readers can see whether multiplexing happened. Any event that
  * cannot be opened is reported as `nan` (pgfplots and derive.py skip it).
  *
- * Kept project-local (not in common/code) because only Project 2 uses it.
+ * Kept project-local (not in 00_common/code) because only Project 2 uses it.
  */
 #ifndef MEMPROF_H
 #define MEMPROF_H

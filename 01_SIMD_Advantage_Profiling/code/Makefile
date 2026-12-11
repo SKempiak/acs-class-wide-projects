@@ -25,7 +25,7 @@
 
 CC      ?= cc
 BUILD   ?= build
-CFLAGS  := -std=gnu11 -g -Wall -Wextra -Iinclude -I../../common/code/include
+CFLAGS  := -std=gnu11 -g -Wall -Wextra -Iinclude -I../../00_common/code/include
 LDLIBS  := -lm
 
 VARIANTS := scalar autovec native
@@ -41,14 +41,14 @@ REF_FLAGS     := -O2 -fno-tree-vectorize -ffp-contract=off
 CEIL_FLAGS    := -O2 -ffp-contract=off
 
 HARNESS_OBJS = $(BUILD)/$*/main.o $(BUILD)/$*/common.o $(BUILD)/$*/reference.o $(BUILD)/$*/perfctr.o
-HEADERS := include/kernels.h include/perfctr.h ../../common/code/include/common.h
+HEADERS := include/kernels.h include/perfctr.h ../../00_common/code/include/common.h
 
 .PHONY: all test report clean
 all: $(VARIANTS:%=$(BUILD)/%/simd_bench) $(BUILD)/ceilings/ceilings
 
-$(BUILD)/ceilings/ceilings: src/ceilings.c src/perfctr.c ../../common/code/src/common.c $(HEADERS) Makefile
+$(BUILD)/ceilings/ceilings: src/ceilings.c src/perfctr.c ../../00_common/code/src/common.c $(HEADERS) Makefile
 	@mkdir -p $(@D)
-	$(CC) $(CFLAGS) $(CEIL_FLAGS) src/ceilings.c src/perfctr.c ../../common/code/src/common.c -o $@ $(LDLIBS)
+	$(CC) $(CFLAGS) $(CEIL_FLAGS) src/ceilings.c src/perfctr.c ../../00_common/code/src/common.c -o $@ $(LDLIBS)
 
 .SECONDEXPANSION:
 $(BUILD)/%/simd_bench: $(BUILD)/%/kernels.o $$(HARNESS_OBJS)
@@ -63,7 +63,7 @@ $(BUILD)/%/main.o: src/main.c $(HEADERS) Makefile
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) $(HARNESS_FLAGS) -c $< -o $@
 
-$(BUILD)/%/common.o: ../../common/code/src/common.c $(HEADERS) Makefile
+$(BUILD)/%/common.o: ../../00_common/code/src/common.c $(HEADERS) Makefile
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) $(HARNESS_FLAGS) -c $< -o $@
 

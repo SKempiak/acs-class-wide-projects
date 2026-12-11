@@ -12,12 +12,12 @@ BUILD   ?= build
 # so we want the compiler to emit the widest loads/stores and vectorized
 # streaming loops the CPU supports; -fno-tree-vectorize would only add artificial
 # overhead to the bandwidth kernels. -march=native targets this host's AVX2+FMA.
-CFLAGS  := -std=gnu11 -O3 -march=native -g -Wall -Wextra -pthread -I../../common/code/include -Isrc
+CFLAGS  := -std=gnu11 -O3 -march=native -g -Wall -Wextra -pthread -I../../00_common/code/include -Isrc
 LDLIBS  := -lm -pthread
 
 PROGRAMS := mem_latency mem_bandwidth mem_loaded kernel_miss clock_check
-COMMON   := $(wildcard ../../common/code/src/*.c)
-HEADERS  := $(wildcard ../../common/code/include/*.h) $(wildcard src/*.h)
+COMMON   := $(wildcard ../../00_common/code/src/*.c)
+HEADERS  := $(wildcard ../../00_common/code/include/*.h) $(wildcard src/*.h)
 
 .PHONY: all clean test print-cflags
 

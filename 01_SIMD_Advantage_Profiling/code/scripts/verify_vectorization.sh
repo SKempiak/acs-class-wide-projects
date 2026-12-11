@@ -17,7 +17,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$(pwd)"
 CC="${CC:-cc}"
-CFLAGS="-std=gnu11 -g -Iinclude -I../../common/code/include"
+CFLAGS="-std=gnu11 -g -Iinclude -I../../00_common/code/include"
 declare -A VFLAGS=(
   [scalar]="-O3 -fno-tree-vectorize -fno-tree-slp-vectorize"
   [autovec]="-O3"

@@ -12,12 +12,12 @@
 
 CC      ?= cc
 BUILD   ?= build
-CFLAGS  := -std=gnu11 -O2 -g -Wall -Wextra -I../../common/code/include
+CFLAGS  := -std=gnu11 -O2 -g -Wall -Wextra -I../../00_common/code/include
 LDLIBS  := -laio
 
 PROGRAMS := blkbench
-COMMON   := $(wildcard ../../common/code/src/*.c)
-HEADERS  := $(wildcard ../../common/code/include/*.h)
+COMMON   := $(wildcard ../../00_common/code/src/*.c)
+HEADERS  := $(wildcard ../../00_common/code/include/*.h)
 
 .PHONY: all clean test
 all: $(PROGRAMS:%=$(BUILD)/%)

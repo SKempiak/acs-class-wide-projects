@@ -7,7 +7,7 @@ reproducible scripts and a documented environment (with \cref{sec:correctness,se
 \newcommand{\acspinning}{Each run is pinned to one physical core
 (\code{--cpu 2}, \code{sched_setaffinity}); SMT is disabled, so the core has no sibling
 thread, and no other pinning/isolation is used.}
-\input{../../common/latex/environment_table}
+\input{../../00_common/latex/environment_table}
 
 This Comet Lake core implements AVX2 and FMA but \emph{not} AVX-512, so the widest vector is
 \qty{256}{bit} (\code{ymm}). \code{-march=native} targets AVX2+FMA; the generic \code{x86-64}

@@ -22,9 +22,9 @@ This README is an overview. The READMEs below hold the details:
 
 | README | Contents |
 |---|---|
-| [`common/code/README.md`](common/code/README.md) | Code layout, building, shared tools, the requirements common to all projects |
+| [`00_common/code/README.md`](00_common/code/README.md) | Code layout, building, shared tools, the requirements common to all projects |
 | `<project>/code/README.md` | That project's experiments, run commands, knobs, required system settings and rubric |
-| [`common/latex/README.md`](common/latex/README.md) | Report layout, draft vs. final builds, how figures are plotted from the CSVs |
+| [`00_common/latex/README.md`](00_common/latex/README.md) | Report layout, draft vs. final builds, how figures are plotted from the CSVs |
 | [`AI_USE_LOG.md`](AI_USE_LOG.md) | Log of AI tool use for all three projects, summarized in each report's AI-use note |
 | [`prompts/RESULTS.md`](prompts/RESULTS.md) | The prompts given to the AI coding agent and what each produced |
 

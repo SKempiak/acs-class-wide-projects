@@ -31,7 +31,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."                      # project root (SIMD_Advantage_Profiling)
 ROOT="$(pwd)"
-CODE_ROOT="$(cd ../../common/code && pwd)"   # shared tools and scripts
+CODE_ROOT="$(cd ../../00_common/code && pwd)"   # shared tools and scripts
 BIN() { echo "$ROOT/build/$1/simd_bench"; }
 SUMMARIZE="$CODE_ROOT/build/tools/summarize"
 CEIL="$ROOT/build/ceilings/ceilings"

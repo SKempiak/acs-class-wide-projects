@@ -1,0 +1,59 @@
+%% Packages and global settings shared by all ACS reports.
+%% Loaded from each project's main.tex:  \input{../../00_common/latex/preamble}
+
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs,tabularx,multirow}
+\usepackage{siunitx}
+\usepackage{subcaption}
+\usepackage[dvipsnames]{xcolor}
+\usepackage{tcolorbox}
+\tcbuselibrary{breakable}
+\usepackage{listings}
+\usepackage[shortlabels]{enumitem}
+\usepackage{csquotes}
+
+% Plots are drawn from the processed CSVs in <project>/latex/data/ (synced from <project>/code).
+\usepackage{pgfplots}
+\usepackage{pgfplotstable}
+\pgfplotsset{compat=1.18}
+\usepgfplotslibrary{groupplots}
+
+\usepackage[backend=bibtex,style=ieee,sorting=nyt]{biblatex} % nyt: avoids a perpetual "undefined references" rerun loop with the bibtex backend
+\addbibresource{references.bib}
+
+\usepackage[hidelinks]{hyperref}
+\usepackage{xurl}           % allow URLs/paths to break anywhere
+\setlength{\emergencystretch}{3em} % let TeX loosen lines instead of overrunning the margin
+\usepackage[capitalise,noabbrev]{cleveref}
+
+% ---------------------------------------------------------------- siunitx
+\sisetup{
+  per-mode = symbol,
+  group-digits = integer,
+  separate-uncertainty = true,
+}
+\DeclareSIUnit\flop{FLOP}
+\DeclareSIUnit\iops{IOPS}
+\DeclareSIUnit\op{op}
+\DeclareSIUnit\elem{elem}
+\DeclareSIUnit\cycle{cycle}
+% Binary prefixes are built in: \qty{128}{\kibi\byte}, \qty{3.2}{\gibi\byte\per\second}
+
+% ---------------------------------------------------------------- listings
+\lstset{
+  basicstyle = \ttfamily\footnotesize,
+  columns = fullflexible,
+  keepspaces = true,
+  breaklines = true,
+  frame = single,
+  framerule = 0.3pt,
+  rulecolor = \color{black!30},
+  showstringspaces = false,
+}
+% Short disassembly / compiler-report excerpts:  \begin{lstlisting}[style=excerpt] ... \end{lstlisting}
+\lstdefinestyle{excerpt}{basicstyle=\ttfamily\scriptsize, frame=leftline}

@@ -266,4 +266,4 @@ echo "# TRIM evidence and knobs recorded in $LOG; raw runs: data/raw/<exp>/$TS/"
 [ "$LEAN" = 1 ] && smart_snap before
 for s in $STEPS; do step "$s"; done
 [ "$LEAN" = 1 ] && { smart_snap after; lean_info; }
-echo; echo "done $(date -Is). Next: common/code/scripts/sync_data.sh SSD_Performance_Profiling (from the repository root), then rebuild the paper."
+echo; echo "done $(date -Is). Next: 00_common/code/scripts/sync_data.sh SSD_Performance_Profiling (from the repository root), then rebuild the paper."

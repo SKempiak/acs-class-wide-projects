@@ -19,7 +19,7 @@
 # and runs scripts/derive.py, which computes the derived quantities quoted in the
 # report (per-level plateaus, knee, Little's Law, AMAT fit) into
 #   data/processed/{summary,zero_queue_table,littles_law,knee,amat_fit}.csv
-# common/code/scripts/sync_data.sh copies data/processed/*.csv into ../latex/data/.
+# 00_common/code/scripts/sync_data.sh copies data/processed/*.csv into ../latex/data/.
 #
 # Pinning: single-threaded runs use CPU_PIN (a physical core, not CPU 0). Multi-
 # threaded runs place one thread per physical core; the loaded-latency probe of
@@ -35,7 +35,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 ROOT="$(pwd)"
-CODE_ROOT="$(cd ../../common/code && pwd)"   # shared tools and scripts
+CODE_ROOT="$(cd ../../00_common/code && pwd)"   # shared tools and scripts
 SUMMARIZE="$CODE_ROOT/build/tools/summarize"
 LAT="$ROOT/build/mem_latency"
 BW="$ROOT/build/mem_bandwidth"
@@ -97,7 +97,7 @@ start_experiment() {
   dirty="$(git -C "$CODE_ROOT" status --porcelain -- "$ROOT" . 2>/dev/null | wc -l)"
   if [ "$dirty" -gt 0 ]; then
     {
-      echo "WARNING: working tree is DIRTY ($dirty changed path(s) under code/ and common/code/)."
+      echo "WARNING: working tree is DIRTY ($dirty changed path(s) under code/ and 00_common/code/)."
       echo "code diff vs HEAD (src, scripts, Makefile, common, tools):"
       git -C "$CODE_ROOT" diff --stat HEAD -- "$ROOT/src" "$ROOT/scripts" "$ROOT/Makefile" include src tools
       echo "code diff sha256: $(git -C "$CODE_ROOT" diff HEAD -- "$ROOT/src" "$ROOT/scripts" "$ROOT/Makefile" include src tools | sha256sum | cut -d' ' -f1)"
