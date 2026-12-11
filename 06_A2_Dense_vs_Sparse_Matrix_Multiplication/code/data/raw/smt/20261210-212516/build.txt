@@ -1,0 +1,11 @@
+experiment: smt
+timestamp:  20261210-212516
+git commit: 55303f3fa156312285c3d9121c68f9c3c7e68295
+git dirty:  10 changed path(s) under code/
+src sha256: 0129bbe487e574bdd4e6fd4bf02b425b0509a7f3f685f20b318c95ae61e1ef47
+compiler:   gcc (GCC) 16.2.1 20260810
+CFLAGS:     kernels: -std=gnu11 -O3 -march=native -g -Wall -Wextra -fopenmp -I../../00_common/code/include -Isrc  | scalar unit: -std=gnu11 -O3 -march=native -g -Wall -Wextra -fopenmp -I../../00_common/code/include -Isrc  -fno-tree-vectorize -fno-tree-slp-vectorize
+OMP_PLACES={1},{2},{3},{4},{5},{6},{7},{8},{9} OMP_PROC_BIND=close OMP_WAIT_POLICY=active
+taskset CPUS=1-9 REPS=5 MIN_TIME=0.05 SEED=20261210 TILE=64 SCHED=dynamic CHUNK=1 QUICK=0
+THP enabled: [always] madvise never
+perf_event_paranoid: 2

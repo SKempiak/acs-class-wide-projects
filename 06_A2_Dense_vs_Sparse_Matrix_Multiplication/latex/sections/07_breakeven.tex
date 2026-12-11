@@ -95,19 +95,22 @@ moves.}
   \centering\small
   \caption{Interpolated cross-over density $d^\ast$ (linear interpolation of $\log(t_\text{CSR}/t_\text{dense})$
   against $\log d$ between the two measured densities that bracket 1), without and with one dense$\to$CSR
-  conversion charged to the sparse side (file \code{data/crossover.csv}).}\label{tab:crossover}
-  \newcommand{\crow}[3]{#1 & #2 & \csvq[2]{crossover}{#3,threads=1}{crossover_pct} & \csvq[2]{crossover}{#3,threads=8}{crossover_pct}
-     & \csvq[2]{crossover}{#3,threads=1}{crossover_with_conv_pct} & \csvq[2]{crossover}{#3,threads=8}{crossover_with_conv_pct} \\}
-  \begin{tabular}{@{}llrrrr@{}}
+  conversion charged to the sparse side, both kernels from the same interleaved break-even run. Last column:
+  8T, same CSR times, dense time replaced by the pooled follow-up median of \cref{sec:dense8t} (square shape
+  only; file \code{data/crossover.csv}).}\label{tab:crossover}
+  \newcommand{\crow}[4][]{#2 & #3 & \csvq[2]{crossover}{#4,threads=1}{crossover_pct} & \csvq[2]{crossover}{#4,threads=8}{crossover_pct}
+     & \csvq[2]{crossover}{#4,threads=1}{crossover_with_conv_pct} & \csvq[2]{crossover}{#4,threads=8}{crossover_with_conv_pct}
+     & \if\relax\detokenize{#1}\relax\csvq[2]{crossover}{#4,threads=8}{crossover_followup_dense_pct}\else #1\fi \\}
+  \begin{tabular}{@{}llrrrrr@{}}
     \toprule
-    & & \multicolumn{2}{c}{$d^\ast$ (\%), kernel only} & \multicolumn{2}{c}{$d^\ast$ (\%), incl.\ conversion} \\
-    \cmidrule(lr){3-4}\cmidrule(l){5-6}
-    Shape & Structure & 1T & 8T & 1T & 8T \\
+    & & \multicolumn{2}{c}{$d^\ast$ (\%), kernel only} & \multicolumn{2}{c}{$d^\ast$ (\%), incl.\ conv.} & 8T, follow-up \\
+    \cmidrule(lr){3-4}\cmidrule(lr){5-6}\cmidrule(l){7-7}
+    Shape & Structure & 1T & 8T & 1T & 8T & dense time \\
     \midrule
     \crow{$2048^3$}{uniform}{tag=sq,gen=uniform}
     \crow{$2048^3$}{power-law}{tag=sq,gen=powerlaw}
     \crow{$2048^3$}{banded}{tag=sq,gen=banded}
-    \crow{$4096{\times}4096$, $N{=}256$}{uniform}{tag=rect,gen=uniform}
+    \crow[n/a]{$4096{\times}4096$, $N{=}256$}{uniform}{tag=rect,gen=uniform}
     \bottomrule
   \end{tabular}
 \end{table}
@@ -115,7 +118,14 @@ moves.}
 \paragraph{Result: the cross-over (\cref{fig:breakeven}, \cref{tab:crossover}).} For the uniform
 $2048^3$ case, sparse wins below $d^\ast=$ \csvq[1]{crossover}{tag=sq,gen=uniform,threads=1}{crossover_pct}\,\% with
 one thread and below \csvq[1]{crossover}{tag=sq,gen=uniform,threads=8}{crossover_pct}\,\% with eight, close to the
-predicted 15\,\% and 10\,\%, and it moves in the predicted direction. The mechanism is visible in the right panel:
+predicted 15\,\% and 10\,\%, and it moves in the predicted direction. The 8-thread value depends on the dense
+clock regime (\cref{sec:dense8t}): the break-even run's 8T dense calls ran in the fast regime, and with the pooled
+follow-up dense time (\csvq[1]{crossover}{tag=sq,gen=uniform,threads=8}{t_dense_followup_ms} instead of
+\csvq[1]{crossover}{tag=sq,gen=uniform,threads=8}{t_dense_breakeven_ms}\,ms) $d^\ast$ becomes
+\csvq[1]{crossover}{tag=sq,gen=uniform,threads=8}{crossover_followup_dense_pct}\,\%, still below the 1T value. We
+therefore give the 8T cross-over as the range
+\csvq[1]{crossover}{tag=sq,gen=uniform,threads=8}{crossover_pct}--\csvq[1]{crossover}{tag=sq,gen=uniform,threads=8}{crossover_followup_dense_pct}\,\%;
+the CSR side, being cache-bound, is less clock-sensitive, so the true same-conditions value lies inside it. The mechanism is visible in the right panel:
 the dense kernel's rate is flat in density
 (\csvq{breakeven}{tag=sq,gen=uniform,threads=1,density_req=0.01}{gflops_dense_dense}\gflops{} at 1T,
 \csvq{breakeven}{tag=sq,gen=uniform,threads=8,density_req=0.01}{gflops_dense_dense}\gflops{} at 8T), while CSR's

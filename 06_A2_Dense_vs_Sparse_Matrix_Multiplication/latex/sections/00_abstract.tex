@@ -10,7 +10,8 @@ error bound (\csvq{tests}{kind=total,name=total}{passed} checks pass). With one 
 80\,\% of the measured FMA peak); CSR stays at \csvq[0]{roofline}{threads=1,kind=csr,density_req=0.001}{gflops}--\csvq[0]{roofline}{threads=1,kind=csr,density_req=0.01}{gflops}\gflops{} useful, near half of the L3 bandwidth roof at
 its worst-case intensity. Sparse wins below a cross-over density of
 \csvq[1]{crossover}{tag=sq,gen=uniform,threads=1}{crossover_pct}\,\% (1 thread) and
-\csvq[1]{crossover}{tag=sq,gen=uniform,threads=8}{crossover_pct}\,\% (8 threads) for uniform $2048^3$
+\csvq[1]{crossover}{tag=sq,gen=uniform,threads=8}{crossover_pct}--\csvq[1]{crossover}{tag=sq,gen=uniform,threads=8}{crossover_followup_dense_pct}\,\%
+(8 threads, depending on the all-core clock regime) for uniform $2048^3$
 problems, between \csvq[0]{crossover}{tag=sq,gen=uniform,threads=8}{crossover_pct} and
 \csvq[0]{crossover}{tag=sq,gen=banded,threads=8}{crossover_pct}\,\% across structures and shapes; below it,
 converting a dense matrix to CSR is paid back within the first multiply for $N=2048$. Dynamic scheduling is

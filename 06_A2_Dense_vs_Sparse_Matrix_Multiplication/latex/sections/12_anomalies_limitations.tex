@@ -4,16 +4,14 @@
 validity; what was not measured.}
 
 \paragraph{Clock variation under multi-threaded load.} The clock was never fixed (no root; governor
-\code{powersave}, turbo on). Effective frequency, user-space \code{cycles} over wall time on the master thread,
-is recorded with every repetition. Under the 8-thread dense GEMM in the scaling run the master thread averaged
-\csvq[2]{scaling}{kernel=dense-tiled,density_req=1,threads=8}{ghz_median}\,GHz against
-\csvq[2]{scaling}{kernel=dense-tiled,density_req=1,threads=1}{ghz_median}\,GHz at 1 thread, and the 8T dense
-time had a wide IQR (\csvq[0]{scaling}{kernel=dense-tiled,density_req=1,threads=8}{gflops_q25}--\csvq[0]{scaling}{kernel=dense-tiled,density_req=1,threads=8}{gflops_q75}\gflops{}).
-The same kernel and size in the break-even run, a few minutes later, reached
-\csvq[0]{breakeven}{tag=sq,gen=uniform,threads=8,density_req=0.01}{gflops_useful_dense}\gflops{} at
-\csvq[2]{breakeven}{tag=sq,gen=uniform,threads=8,density_req=0.01}{ghz_dense}\,GHz. Multi-threaded dense
-results therefore carry a run-to-run uncertainty of larger than the within-run IQR; the
-cross-over densities at 8T inherit it. Across the break-even sweep the median relative IQR (IQR/median of
+\code{powersave}, turbo on). Under sustained all-core AVX2 load the clock falls from $\approx$4.5 to
+3.2--3.5\,GHz within seconds, and busy SMT siblings of our cores cost up to a third of the dense throughput at
+an unchanged clock (\cref{sec:dense8t}). This resolved the two different 8-thread dense numbers of the first
+version of this report (\csvq{scaling_tiled_old}{threads=8}{gflops_median} vs.\
+\csvq{breakeven}{tag=sq,gen=uniform,threads=8,density_req=0.01}{gflops_dense_dense}\gflops{}), but the
+variation itself cannot be removed on this shared machine: three follow-up runs gave 8T medians of
+\csvq{dense8t_runs}{run=20261210-211528,threads=8}{gflops_median}, \csvq{dense8t_runs}{run=20261210-212155,threads=8}{gflops_median}
+and \csvq{dense8t_runs}{run=20261210-212516,threads=8}{gflops_median}\gflops{}. Across the break-even sweep the median relative IQR (IQR/median of
 time) was \csvq{noise}{family=dense,threads=1}{rel_iqr_median_pct}\,\% (dense) and \csvq{noise}{family=csr,threads=1}{rel_iqr_median_pct}\,\% (CSR) at 1 thread but \csvq{noise}{family=dense,threads=8}{rel_iqr_median_pct}\,\% and \csvq{noise}{family=csr,threads=8}{rel_iqr_median_pct}\,\% at 8 threads (file \code{data/noise.csv}); the 8T numbers are
 the least reliable in this report.
 

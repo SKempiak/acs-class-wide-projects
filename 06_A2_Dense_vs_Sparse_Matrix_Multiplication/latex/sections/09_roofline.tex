@@ -79,9 +79,10 @@ approximate there), i.e.\ the intensity with respect to DRAM traffic.
 measured 1T peak (\csvq[1]{roofs}{threads=1}{peak_gflops}), inside our predicted 75--85\,\% band, and sits
 two orders of magnitude right of both ridges (measured intensity \rl[0]{1}{dense}{0.01}{ai_measured}\,FLOP/B
 against DRAM). With 8 threads it reaches \rl[0]{8}{dense}{0.01}{gflops}\gflops{}, only
-\rl[2]{8}{dense}{0.01}{frac_of_attainable_best} of the 8T probe peak: the all-core clock under the GEMM is
-lower than under the short FMA probe (\cref{sec:scaling}), so this fraction under-states the per-cycle
-efficiency.
+\rl[2]{8}{dense}{0.01}{frac_of_attainable_best} of the 8T probe peak at a similar clock: per cycle it loses
+more than at 1T, mainly to busy SMT siblings stalling the shared barriers (\cref{sec:dense8t}; with idle siblings
+the follow-up reached \csvq{dense8t_sib}{group=siblings_idle}{gflops_per_ghz_median} GFLOP/s per GHz, about 70\,\%
+of the 256 FLOP/cycle of 8 cores).
 
 \paragraph{CSR: under the roofs, and DRAM is not its roof (confirmed).} Against the DRAM roof, the
 low-density CSR points are \emph{above} it: at 0.1\,\% (1T) CSR attains \rl[2]{1}{csr}{0.001}{frac_of_attainable_best}$\times$

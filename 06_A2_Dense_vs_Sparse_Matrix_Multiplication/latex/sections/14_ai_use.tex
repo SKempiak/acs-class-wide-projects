@@ -40,4 +40,10 @@ recorded CPU of every thread, THP from \code{smaps_rollup}.
         L3 bandwidth probe and the second roof.
   \item Two hypotheses were refuted by the data (CSR at small $n$; thread scaling of the gather kernel) and are
         reported as such; one hand-typed percentage in a draft disagreed with the CSV and was replaced.
+  \item After review (prompt \code{A2_02}): the first version quoted two different 8-thread dense numbers and
+        attributed part of the gap to \enquote{the short run} without checking. The follow-up
+        (\cref{sec:dense8t}) showed a clock regime change and SMT-sibling interference instead, and that my
+        \enquote{effective GHz} (cycles over wall time) could not see the latter; the bench now also records
+        cycles over task clock and the on-CPU share. A sample-index bug in the new \code{/proc/stat}
+        bookkeeping swapped \enquote{busy} and \enquote{idle} and was caught by the controlled SMT test.
 \end{enumerate}

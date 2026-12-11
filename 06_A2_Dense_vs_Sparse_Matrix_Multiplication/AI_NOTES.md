@@ -90,3 +90,25 @@ bottom. "Caught by" says what exposed each mistake.
     well as the row-major kernel (latency-bound per core, not L3-bandwidth-bound).
 13. A draft sentence claimed a 12 % CSR loss between n = 1536 and 2048; the CSV says 26.3 -> 24.1
     GFLOP/s (8.5 %). Replaced by the two values read from the CSV.
+
+## 2026-12-10 — follow-up A2_02: the two 8-thread dense numbers
+
+14. **I reported two different 8T tiled-dense numbers (600 vs. ~790 GFLOP/s) without resolving
+    them, and blamed "the short run" for part of the gap without checking.** The orchestrator's
+    review caught it. Follow-up: `run.sh dense8t` (3 runs x 7 interleaved repetitions, both
+    harness paths plus crossed density/counter settings), `run.sh sustained` (60 s of 8T load
+    with package temperature and the kernel's APERF/MPERF frequency), `run.sh smt` (siblings
+    11-18 idle vs. spinning). Findings: the harness paths are equivalent (density of A and the
+    counter group change nothing); the scaling run ran in a low all-core clock regime (sustained
+    8-core AVX2 load drops 4.5 -> 3.2-3.5 GHz within ~6 s at 53-65 C, so not thermal); and busy
+    SMT siblings cost ~32 % at an unchanged clock, which my "effective GHz" metric could not see.
+    The 8T cross-over is now given as a range (12.6-16.3 % uniform).
+15. **My "effective frequency" (cycles:u / wall) conflated clock with being descheduled**, and
+    the prompt asked for cycles:u / task-clock. bench.c now also records cycles:u over the master
+    thread's CPU time, the on-CPU share of all threads, involuntary context switches and the
+    system-time share. In the follow-up runs on-CPU was >= 0.98 and both GHz values agree within
+    1 %, so the earlier GHz values were not distorted by preemption.
+16. A bug in my first `/proc/stat` snapshot indexing (raw.csv line count includes the header)
+    shifted sibling-busy values by one sample, so "busy" and "idle" came out swapped in the SMT
+    test; caught because the controlled test (siblings spinning) read 0 % busy. Fixed in
+    process.py (documented mapping).

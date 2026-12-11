@@ -22,6 +22,8 @@
 #include "common.h"
 
 #include <getopt.h>
+#include <sys/resource.h>
+#include <time.h>
 #include <math.h>
 #include <omp.h>
 #include <sched.h>
@@ -146,7 +148,7 @@ int main(int argc, char **argv) {
     if (o.header)
         printf("tag,op,variant,layout,gen,M,N,K,density_req,density,nnz,threads,sched,chunk,tile,"
                "mc,kc,nc,rep,iters,time_s,gflops_useful,gflops_dense,conv_s,ghz,cycles,instr,"
-               "llc_ref,llc_miss,thp_kb,rowmax,imb_static,cpus\n");
+               "llc_ref,llc_miss,thp_kb,rowmax,imb_static,cpus,ghz_task,oncpu,nivcsw,sys_frac\n");
 
     /* which CPUs did the OpenMP threads land on? */
     char cpus[256] = "";
@@ -224,11 +226,34 @@ int main(int argc, char **argv) {
             conv = acs_now_sec() - c0;
         }
         uint64_t cnt[PMU_MAX];
+        /* on-CPU accounting (added for the A2_02 follow-up): master-thread CPU time (task clock),
+         * whole-process CPU time and involuntary context switches around the timed loop. With
+         * OMP_WAIT_POLICY=active every thread is runnable for the whole loop, so
+         * oncpu = process CPU time / (threads x wall) < 1 means threads were descheduled. */
+        struct timespec m0, m1, p0, p1;
+        struct rusage ru0, ru1;
+        getrusage(RUSAGE_SELF, &ru0);
+        clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &p0);
+        clock_gettime(CLOCK_THREAD_CPUTIME_ID, &m0);
         pmu_start(&pmu);
         const double t0 = acs_now_sec();
         for (long it = 0; it < iters; it++) run_kernel(&o, A, &S, B, Bcm, C);
         const double dt = acs_now_sec() - t0;
         pmu_stop(&pmu, cnt);
+        clock_gettime(CLOCK_THREAD_CPUTIME_ID, &m1);
+        clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &p1);
+        getrusage(RUSAGE_SELF, &ru1);
+        const double mcpu = (m1.tv_sec - m0.tv_sec) + 1e-9 * (m1.tv_nsec - m0.tv_nsec);
+        const double pcpu = (p1.tv_sec - p0.tv_sec) + 1e-9 * (p1.tv_nsec - p0.tv_nsec);
+        const double oncpu = pcpu / (o.threads * dt);
+        const long nivcsw = ru1.ru_nivcsw - ru0.ru_nivcsw;
+#define TV(t) ((t).tv_sec + 1e-6 * (t).tv_usec)
+        const double ut = TV(ru1.ru_utime) - TV(ru0.ru_utime), st = TV(ru1.ru_stime) - TV(ru0.ru_stime);
+#undef TV
+        const double sysf = ut + st > 0 ? st / (ut + st) : 0.0;
+        char ghzt[32] = "NA";
+        if (npmu >= 1 && cnt[0] != UINT64_MAX && mcpu > 0)
+            snprintf(ghzt, sizeof ghzt, "%.4f", (double)cnt[0] / mcpu * 1e-9);
         acs_consume_f64(acs_checksum_f32(C, szC < 4096 ? szC : 4096));
         const double per = dt / iters;
         char ghz[32] = "NA", cy[32] = "NA", in[32] = "NA", lr[32] = "NA", lm[32] = "NA";
@@ -244,12 +269,12 @@ int main(int argc, char **argv) {
         char convs[32] = "NA";
         if (!isnan(conv)) snprintf(convs, sizeof convs, "%.6e", conv);
         printf("%s,%s,%s,%s,%s,%d,%d,%d,%g,%.6g,%d,%d,%s,%d,%d,%d,%d,%d,%d,%ld,%.6e,%.4f,%.4f,%s,%s,"
-               "%s,%s,%s,%s,%ld,%d,%.4f,%s\n",
+               "%s,%s,%s,%s,%ld,%d,%.4f,%s,%s,%.4f,%ld,%.4f\n",
                o.tag, o.op, o.variant, o.layout, gen_name(o.gen), o.M, o.N, o.K, o.density, density,
                S.nnz, o.threads, o.dynamic ? "dynamic" : "static", o.dynamic ? o.chunk : 0,
                is_dense ? 0 : o.tile, is_dense ? o.tc.mc : 0, is_dense ? o.tc.kc : 0,
                is_dense ? o.tc.nc : 0, r, iters, per, flops_useful / per * 1e-9,
-               flops_dense / per * 1e-9, convs, ghz, cy, in, lr, lm, thp_kb(), rowmax, imb, cpus);
+               flops_dense / per * 1e-9, convs, ghz, cy, in, lr, lm, thp_kb(), rowmax, imb, cpus, ghzt, oncpu, nivcsw, sysf);
         fflush(stdout);
     }
     pmu_close(&pmu);

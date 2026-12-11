@@ -1,0 +1,58 @@
+==================
+WARNING: ThreadSanitizer: data race (pid=324729)
+  Read of size 4 at 0x72a000002000 by main thread:
+    #0 main src/tsan_control.c:19 (tsan_control+0x1193) (BuildId: 3e478e7c4dd8f6adeeacb6d493d610ca63b4f40a)
+
+  Previous write of size 4 at 0x72a000002000 by thread T1:
+    #0 main._omp_fn.0 src/tsan_control.c:18 (tsan_control+0x138b) (BuildId: 3e478e7c4dd8f6adeeacb6d493d610ca63b4f40a)
+    #1 <null> <null> (libgomp.so.1+0x22d76) (BuildId: b80cc7eb476e2ec5af0479405b05db8078d7b871)
+
+  Location is heap block of size 16384 at 0x72a000000000 allocated by main thread:
+    #0 malloc <null> (libtsan.so.2+0x95039) (BuildId: fad1b3f53c846e11570baa72e153cca909e3f7d2)
+    #1 main src/tsan_control.c:14 (tsan_control+0x1142) (BuildId: 3e478e7c4dd8f6adeeacb6d493d610ca63b4f40a)
+
+  Thread T1 (tid=324731, running) created by main thread at:
+    #0 pthread_create <null> (libtsan.so.2+0x616c9) (BuildId: fad1b3f53c846e11570baa72e153cca909e3f7d2)
+    #1 <null> <null> (libgomp.so.1+0x233db) (BuildId: b80cc7eb476e2ec5af0479405b05db8078d7b871)
+    #2 <null> <null> (libc.so.6+0x27780) (BuildId: 122fad6925810f7f91e388199f13e000112db609)
+
+SUMMARY: ThreadSanitizer: data race src/tsan_control.c:19 in main
+==================
+==================
+WARNING: ThreadSanitizer: data race (pid=324729)
+  Write of size 4 at 0x7ffee5e22eb8 by main thread:
+    #0 main src/tsan_control.c:17 (tsan_control+0x1159) (BuildId: 3e478e7c4dd8f6adeeacb6d493d610ca63b4f40a)
+
+  Previous read of size 4 at 0x7ffee5e22eb8 by thread T1:
+    #0 main._omp_fn.0 src/tsan_control.c:17 (tsan_control+0x1358) (BuildId: 3e478e7c4dd8f6adeeacb6d493d610ca63b4f40a)
+    #1 <null> <null> (libgomp.so.1+0x22d76) (BuildId: b80cc7eb476e2ec5af0479405b05db8078d7b871)
+
+  Location is stack of main thread.
+
+  Thread T1 (tid=324731, running) created by main thread at:
+    #0 pthread_create <null> (libtsan.so.2+0x616c9) (BuildId: fad1b3f53c846e11570baa72e153cca909e3f7d2)
+    #1 <null> <null> (libgomp.so.1+0x233db) (BuildId: b80cc7eb476e2ec5af0479405b05db8078d7b871)
+    #2 <null> <null> (libc.so.6+0x27780) (BuildId: 122fad6925810f7f91e388199f13e000112db609)
+
+SUMMARY: ThreadSanitizer: data race src/tsan_control.c:17 in main
+==================
+==================
+WARNING: ThreadSanitizer: data race (pid=324729)
+  Write of size 8 at 0x7ffee5e22eb0 by main thread:
+    #0 main src/tsan_control.c:17 (tsan_control+0x1166) (BuildId: 3e478e7c4dd8f6adeeacb6d493d610ca63b4f40a)
+
+  Previous read of size 8 at 0x7ffee5e22eb0 by thread T1:
+    #0 main._omp_fn.0 src/tsan_control.c:17 (tsan_control+0x1368) (BuildId: 3e478e7c4dd8f6adeeacb6d493d610ca63b4f40a)
+    #1 <null> <null> (libgomp.so.1+0x22d76) (BuildId: b80cc7eb476e2ec5af0479405b05db8078d7b871)
+
+  Location is stack of main thread.
+
+  Thread T1 (tid=324731, running) created by main thread at:
+    #0 pthread_create <null> (libtsan.so.2+0x616c9) (BuildId: fad1b3f53c846e11570baa72e153cca909e3f7d2)
+    #1 <null> <null> (libgomp.so.1+0x233db) (BuildId: b80cc7eb476e2ec5af0479405b05db8078d7b871)
+    #2 <null> <null> (libc.so.6+0x27780) (BuildId: 122fad6925810f7f91e388199f13e000112db609)
+
+SUMMARY: ThreadSanitizer: data race src/tsan_control.c:17 in main
+==================
+control sum 25171968
+ThreadSanitizer: reported 3 warnings

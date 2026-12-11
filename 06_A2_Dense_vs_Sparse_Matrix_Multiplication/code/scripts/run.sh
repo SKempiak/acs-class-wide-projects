@@ -10,6 +10,9 @@
 #                    2048^3 and uniform at M=K=4096, N=256; also times dense->CSR conversion
 #       working_set  size sweep across L1/L2/L3/DRAM with user-space counters (1 thread)
 #       pitfall      CSR with column-major B (inner-product + AVX2 gathers) vs row-major B
+#       sustained    follow-up: 8T tiled dense back to back ~60 s, clock and package temperature
+#       smt          follow-up: 8T tiled dense with SMT siblings 11..18 idle vs busy (yes spinners)
+#       dense8t      follow-up: tiled dense 1-8T, scaling-path vs break-even-path settings, interleaved
 #       tests        `make test` (scripts/validate.sh, development CPUs 0/10, NOT under the lock),
 #                    output kept as data/raw/tests/<run>/validate.txt for the report's pass counts
 #   scripts/run.sh process      re-run scripts/process.py on the committed raw data only
@@ -117,6 +120,15 @@ p() {
 finish() {
   echo "[$EXP] done: $(($(wc -l < "$RAW") - 1)) rows; load average after: $(cat /proc/loadavg)" | tee -a "$RAWDIR/env.txt"
 }
+# bs: like b, but snapshots the per-CPU counters of /proc/stat before and after the call (row index,
+# phase, cpuN fields) so process.py can tell how busy the SMT siblings (11..19) of the measured cores
+# were during each sample (A2_02 follow-up).
+bs() {
+  local i; i=$(($(wc -l < "$RAW")))
+  awk -v i="$i" -v ph=pre '/^cpu[0-9]/{print i","ph","$1","$2+$3+$4+$7+$8","$5+$6}' /proc/stat >> "$RAWDIR/procstat.csv"
+  b "$@"
+  awk -v i="$i" -v ph=post '/^cpu[0-9]/{print i","ph","$1","$2+$3+$4+$7+$8","$5+$6}' /proc/stat >> "$RAWDIR/procstat.csv"
+}
 csr() { b --op csr --sched "$SCHED" --chunk "$CHUNK" "$@"; }
 
 # ------------------------------------------------------------------ experiments
@@ -182,6 +194,78 @@ exp_scaling() {
         csr --tag scaling --variant scalar --M "$n" --N "$n" --K "$n" --density "$d" --threads "$t"
         csr --tag scaling --variant simd --tile "$TILE" --M "$n" --N "$n" --K "$n" --density "$d" --threads "$t"
       done
+    done
+  done
+  finish
+}
+
+# dense8t: follow-up (prompt A2_02). Resolves the 8-thread tiled-dense discrepancy between the
+# scaling run (~600 GFLOP/s) and the break-even run (~790). Both harness paths are re-run side by
+# side, interleaved: every repetition runs every configuration once, in an order rotated by the
+# repetition index. Configurations (tag = path):
+#   scal   scaling path:   fully dense A (density 1), default counters (cycles), T = 1 2 4 8
+#   brk    break-even path: uniform A at density 1 %, --counters llc,          T = 1 2 4 8
+#   x_*    8T only, crossing the two factors that differ (A's zero fraction, counter set):
+#          d=1 + llc, d=1 % + cycles, d=50 % + llc, d=0.1 % + llc
+exp_dense8t() {
+  start_experiment dense8t
+  local n=2048 reps=7; [ "$QUICK" = 1 ] && { n=256; reps=2; }
+  local cfgs=()
+  for t in 1 2 4 8; do
+    cfgs+=("scal|--density 1|--counters cycles|$t")
+    cfgs+=("brk|--gen uniform --density 0.01|--counters llc|$t")
+  done
+  cfgs+=("x_d1_llc|--density 1|--counters llc|8" "x_d0.01_cyc|--gen uniform --density 0.01|--counters cycles|8"
+         "x_d0.5_llc|--gen uniform --density 0.5|--counters llc|8" "x_d0.001_llc|--gen uniform --density 0.001|--counters llc|8")
+  local nc=${#cfgs[@]}
+  echo "row,phase,cpu,busy_ticks,idle_ticks" > "$RAWDIR/procstat.csv"
+  for r in $(seq "$reps"); do
+    for k in $(seq 0 $((nc - 1))); do
+      IFS='|' read -r tag dens ctr t <<< "${cfgs[$(( (k + 5 * (r - 1)) % nc ))]}"
+      # shellcheck disable=SC2086
+      bs --tag "$tag" --op dense --variant tiled --M "$n" --N "$n" --K "$n" $dens $ctr --threads "$t"
+    done
+  done
+  finish
+}
+
+# sustained: follow-up (prompt A2_02). 8-thread tiled dense back to back for ~60 s (>= 1 s per
+# sample) to test whether sustained all-core load lowers the clock (thermal / power limit).
+# The package temperature (coretemp temp1, readable without root) is logged before every sample.
+exp_sustained() {
+  start_experiment sustained
+  local n=2048 k=60; [ "$QUICK" = 1 ] && { n=256; k=3; }
+  local hw lab tf=/dev/null; hw=$(grep -l coretemp /sys/class/hwmon/hwmon*/name 2>/dev/null | head -1); hw=${hw%/name}
+  lab=$(grep -l "Package" "$hw"/temp*_label 2>/dev/null | head -1); [ -n "$lab" ] && tf=${lab%_label}_input
+  echo "i,t_s,pkg_temp_mC,cur_khz_cpu1_8" > "$RAWDIR/temps.csv"
+  local t0; t0=$(date +%s.%N)
+  for i in $(seq "$k"); do
+    echo "$i,$(echo "$(date +%s.%N) - $t0" | bc),$(cat "$tf" 2>/dev/null || echo NA),NA" >> "$RAWDIR/temps.csv"
+    # kernel's frequency estimate (APERF/MPERF) of cores 1..8, sampled in the middle of the call
+    ( sleep 0.6; echo "$i,$(for c in 1 2 3 4 5 6 7 8; do cat /sys/devices/system/cpu/cpu$c/cpufreq/scaling_cur_freq; done | paste -sd' ')" >> "$RAWDIR/curfreq.csv" ) &
+    MIN_TIME=1 b --tag sustained --op dense --variant tiled --M "$n" --N "$n" --K "$n" --threads 8
+  done
+  finish
+}
+
+# smt: follow-up (prompt A2_02). Controlled test of SMT-sibling interference: 8T tiled dense with the
+# siblings 11..18 of the measured cores 1..8 idle vs. each running a `yes > /dev/null` spinner
+# (integer, no AVX), interleaved, 7 repetitions. CPUs 11..18 belong to our locked cores; 0/10 untouched.
+exp_smt() {
+  start_experiment smt
+  local n=2048 reps=7; [ "$QUICK" = 1 ] && { n=256; reps=2; }
+  echo "row,phase,cpu,busy_ticks,idle_ticks" > "$RAWDIR/procstat.csv"
+  local pids=()
+  trap 'kill "${pids[@]}" 2>/dev/null || true' EXIT
+  for r in $(seq "$reps"); do
+    for mode in idle busy; do
+      if [ "$mode" = busy ]; then
+        pids=(); for c in 11 12 13 14 15 16 17 18; do taskset -c "$c" yes > /dev/null & pids+=($!); done
+        echo "spinners: taskset -c <11..18> yes > /dev/null (pids ${pids[*]})" >> "$RAWDIR/commands.txt"
+        sleep 0.2
+      fi
+      bs --tag "smt_$mode" --op dense --variant tiled --M "$n" --N "$n" --K "$n" --threads 8
+      if [ "$mode" = busy ]; then kill "${pids[@]}" 2>/dev/null || true; wait "${pids[@]}" 2>/dev/null || true; fi
     done
   done
   finish
@@ -270,7 +354,7 @@ need
 [ $# -ge 1 ] || { sed -n '2,12p' "$0"; exit 2; }
 for e in "$@"; do
   case "$e" in
-    probes|baseline|schedule|scaling|breakeven|working_set|pitfall|tests) "exp_$e" ;;
+    probes|baseline|schedule|scaling|breakeven|working_set|pitfall|dense8t|sustained|smt|tests) "exp_$e" ;;
     process) ;;
     all) for x in probes baseline schedule scaling breakeven working_set pitfall; do "exp_$x"; done ;;
     *) echo "unknown experiment: $e" >&2; exit 2 ;;

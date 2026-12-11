@@ -19,9 +19,11 @@ changed without root, so we do not claim a fixed clock. Instead every process ma
 configuration is repeated 5 times (median and IQR), repetitions are \emph{interleaved} (outer loop of
 \code{run.sh} = repetition, inner loop = configurations, each a separate process) so drift spreads over all
 configurations, and every row records the effective frequency $f=\text{cycles:u}/\text{wall time}$ of the master
-thread. Single-thread tiled GEMM ran at
+thread (from the A2\_02 follow-up on, also over the master's CPU time, with the on-CPU share of all threads).
+Single-thread tiled GEMM ran at
 \csvq[2]{scaling}{kernel=dense-tiled,density_req=1,threads=1}{ghz_median}\,GHz, 8 threads at
-\csvq[2]{scaling}{kernel=dense-tiled,density_req=1,threads=8}{ghz_median}\,GHz.
+\csvq[2]{scaling}{kernel=dense-tiled,density_req=1,threads=8}{ghz_median}\,GHz (median; sustained 8-core load
+drops to 3.2--3.5\,GHz, \cref{sec:dense8t}).
 
 \paragraph{Shared machine.} Four agents shared the host. Every timed run held an exclusive \code{flock} on a
 shared lock file (at most \qty{15}{\minute} per acquisition) and never used CPU 0 or its sibling 10; other

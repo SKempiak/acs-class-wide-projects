@@ -12,7 +12,8 @@ For float32 $C=AB$ on a desktop core of this class (all numbers from this report
         3--4$\times$ slower there.
   \item \textbf{With more threads, the dense side gains more}, so the cross-over moves down
         (\csvq[1]{crossover}{tag=sq,gen=uniform,threads=1}{crossover_pct}\,\%$\to$\csvq[1]{crossover}{tag=sq,gen=uniform,threads=8}{crossover_pct}\,\%
-        uniform); decide with the thread count you will actually use.
+        uniform, up to \csvq[1]{crossover}{tag=sq,gen=uniform,threads=8}{crossover_followup_dense_pct}\,\% when the dense
+        side runs in the sustained-load clock regime); decide with the thread count you will actually use.
   \item \textbf{The dense baseline must be a blocked kernel.} Against the naive SIMD loop
         (\csvq[1]{baseline}{op=dense,label=simd,n=2048}{gflops_median}\gflops{} at $n=2048$, 1T,
         \csvq[0]{baseline}{op=dense,label=simd,n=2048}{time_ms_median}\,ms) CSR would appear to win at every

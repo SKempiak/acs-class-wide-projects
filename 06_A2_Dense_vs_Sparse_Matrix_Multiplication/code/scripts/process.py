@@ -22,6 +22,7 @@ Outputs (column names are the report's interface; keep them stable):
   pitfall.csv         variant,layout,density,threads,time_ms_*,gflops_*,llc_miss,slowdown_vs_row_simd
   perf_check.csv      kernel,n: perf stat whole-process counts per call vs in-process medians
   tests.csv           kind,name,passed,total (parsed from validate.txt)
+  dense8t.csv         tag,threads: follow-up tiled-dense run (time, GFLOP/s, GHz, GFLOP/s per GHz)
   noise.csv           family,threads: median / p90 relative IQR of the break-even sweep (%)
   provenance.csv      experiment,run
 """
@@ -233,20 +234,36 @@ def do_scaling():
             r["density_req"] = "1"
     g = group(rows, ["kernel", "density_req", "threads"])
     med = {k: tstats(v) for k, v in g.items()}
+    gfs = {k: stats([fnum(r["gflops_useful"]) for r in v]) for k, v in g.items()}
+    ghz = {k: pct([fnum(r["ghz"]) for r in v], 0.5) for k, v in g.items()}
+    src = {k: "scaling" for k in g}
+    if DENSE_FOLLOWUP_STATS:
+        # A2_02: the tiled-dense points come from the pooled follow-up runs (dense8t), which interleave
+        # thread counts; the scaling run's tiled-dense rows are superseded (no 9T in the follow-up)
+        for k in [k for k in g if k[0] == "dense-tiled"]:
+            del med[k], gfs[k], ghz[k], src[k]
+        for t, (tm, gf, gh) in DENSE_FOLLOWUP_STATS.items():
+            k = ("dense-tiled", "1", t)
+            med[k], gfs[k], ghz[k], src[k] = tm, gf, gh, "dense8t"
     out = []
-    for k in sorted(g, key=lambda k: (k[0], dkey(k[1]), int(k[2]))):
+    for k in sorted(med, key=lambda k: (k[0], dkey(k[1]), int(k[2]))):
         kern, d, t = k
         fam = kern.split("-")[0]
         base = (fam + "-scalar", d, "1")
         self1 = (kern, d, "1")
         tm = med[k]
-        gf = stats([fnum(r["gflops_useful"]) for r in g[k]])
-        out.append([kern, fam, dkey(d), int(t), *tm, *gf, med[base][0] / tm[0] if base in med else float("nan"),
-                    med[self1][0] / tm[0] if self1 in med else float("nan"),
-                    pct([fnum(r["ghz"]) for r in g[k]], 0.5)])
+        out.append([kern, fam, dkey(d), int(t), *tm, *gfs[k], med[base][0] / tm[0] if base in med else float("nan"),
+                    med[self1][0] / tm[0] if self1 in med else float("nan"), ghz[k], src[k]])
     write("scaling", ["kernel", "family", "density_req", "threads", "time_ms_median", "time_ms_q25", "time_ms_q75",
                       "gflops_median", "gflops_q25", "gflops_q75", "speedup_vs_scalar1t", "speedup_vs_self1t",
-                      "ghz_median"], out)
+                      "ghz_median", "source"], out)
+    # the superseded scaling-run tiled-dense values, kept for the discrepancy table (A2_02)
+    old = []
+    for k in sorted([k for k in g if k[0] == "dense-tiled"], key=lambda k: int(k[2])):
+        old.append([int(k[2]), *tstats(g[k]), *stats([fnum(r["gflops_useful"]) for r in g[k]]),
+                    pct([fnum(r["ghz"]) for r in g[k]], 0.5)])
+    write("scaling_tiled_old", ["threads", "time_ms_median", "time_ms_q25", "time_ms_q75", "gflops_median",
+                                "gflops_q25", "gflops_q75", "ghz_median"], old)
     # decomposition at 8 threads: SIMD-only, threads-only, combined (vs scalar 1T of the family)
     dec = []
     simd_name = {"dense": ["dense-simd", "dense-tiled"], "csr": ["csr-simd"]}
@@ -353,9 +370,17 @@ def do_breakeven(roofs):
         pts = [(r[3], r[12] / r[9]) for r in rs]                       # t_csr / t_dense
         ptsc = [(r[3], (r[12] + r[24]) / r[9]) for r in rs]            # (conv + t_csr) / t_dense
         c1, c2 = interp_cross(pts), interp_cross(ptsc)
+        # sensitivity (A2_02): same CSR times, dense time replaced by the pooled follow-up median
+        # (square 2048^3 only; the follow-up did not cover the N=256 shape)
+        c3 = float("nan")
+        if tag == "sq" and T in DENSE_FOLLOWUP:
+            c3 = interp_cross([(r[3], r[12] / DENSE_FOLLOWUP[T]) for r in rs])
         cx.append([tag, gen, T, 100 * c1 if not math.isinf(c1) else c1, 100 * c2 if not math.isinf(c2) else c2,
-                   min(r[17] for r in rs), max(r[17] for r in rs)])
-    write("crossover", ["tag", "gen", "threads", "crossover_pct", "crossover_with_conv_pct", "min_ratio", "max_ratio"], cx)
+                   min(r[17] for r in rs), max(r[17] for r in rs), 100 * c3 if not math.isinf(c3) else c3,
+                   DENSE_FOLLOWUP.get(T, float("nan")) if tag == "sq" else float("nan"),
+                   pct([r[9] for r in rs], 0.5)])
+    write("crossover", ["tag", "gen", "threads", "crossover_pct", "crossover_with_conv_pct", "min_ratio", "max_ratio",
+                        "crossover_followup_dense_pct", "t_dense_followup_ms", "t_dense_breakeven_ms"], cx)
     # roofline points + the roofs used for them
     rl = []
     for r in roof_rows:
@@ -493,6 +518,178 @@ def do_tests():
     write("tests", ["kind", "name", "passed", "total"], out)
 
 
+def sibling_busy(rawdir, rows):
+    """Per row of raw.csv: mean busy fraction of the SMT siblings (cpu+10) of the CPUs the row's OpenMP
+    threads ran on, from the /proc/stat snapshots bs() takes around each call (NaN if absent)."""
+    path = os.path.join(rawdir, "procstat.csv")
+    res = [float("nan")] * len(rows)
+    if not os.path.exists(path):
+        return res
+    snap = defaultdict(dict)
+    for r in csv.DictReader(open(path)):
+        # bs() labels a snapshot with the line count of raw.csv before the call, which includes the
+        # header once the first row is written: 0 -> data row 0, n >= 2 -> data row n - 1.
+        n = int(r["row"])
+        snap[(0 if n == 0 else n - 1, r["phase"])][r["cpu"]] = (int(r["busy_ticks"]), int(r["idle_ticks"]))
+    for i, row in enumerate(rows):
+        pre, post = snap.get((i, "pre")), snap.get((i, "post"))
+        if not pre or not post:
+            continue
+        fr = []
+        for c in {int(x) for x in row["cpus"].split("+")}:
+            k = "cpu%d" % (c + 10)
+            if k in pre and k in post:
+                db = post[k][0] - pre[k][0]
+                di = post[k][1] - pre[k][1]
+                if db + di > 0:
+                    fr.append(db / (db + di))
+        if fr:
+            res[i] = sum(fr) / len(fr)
+    return res
+
+
+DENSE_FOLLOWUP = {}   # threads -> pooled median time (ms) of tiled dense 2048^3 over all dense8t runs
+DENSE_FOLLOWUP_STATS = {}   # threads -> (time stats, gflops stats, ghz median)
+
+
+def load_all(exp):
+    """All runs of an experiment, each row tagged with its run directory name (for pooled follow-ups)."""
+    rows, runs = [], []
+    for d in sorted(x for x in glob.glob(os.path.join(RAW, exp, "*")) if os.path.isdir(x)):
+        f = os.path.join(d, "raw.csv")
+        if not os.path.exists(f):
+            continue
+        rs = list(csv.DictReader(open(f)))
+        sb = sibling_busy(d, rs)
+        for r, b in zip(rs, sb):
+            r["run"] = os.path.basename(d)
+            r["sib"] = b
+        rows += rs
+        runs.append(os.path.basename(d))
+    return runs, rows
+
+
+def do_dense8t():
+    """Follow-up runs (prompt A2_02): tiled dense, scaling-path vs break-even-path settings, interleaved
+    (dense8t), and 8T back to back for ~60 s (sustained). Newer bench rows carry ghz_task (cycles:u over
+    master-thread CPU time), oncpu (process CPU time / (threads x wall)) and nivcsw."""
+    runs, rows = load_all("dense8t")
+    if not rows:
+        return
+    provenance.append(("dense8t", " ".join(runs)))
+    has_task = True
+
+    def f(r, c):
+        v = r.get(c)
+        return fnum(v) if v not in (None, "") else float("nan")
+
+    def fin(v):      # finite values only (runs 1-2 predate the on-CPU and /proc/stat columns)
+        return [x for x in v if not math.isnan(x)] or [float("nan")]
+    for r in rows:
+        r["gpg"] = fnum(r["gflops_dense"]) / fnum(r["ghz"])
+    # per run: all configurations pooled by thread count (A's density and the counter set do not matter,
+    # see the x_* configurations), and the pooled value over all runs that the report uses
+    pr = []
+    for t in ("1", "2", "4", "8"):
+        for run in runs + ["all"]:
+            rs = [r for r in rows if r["threads"] == t and (run == "all" or r["run"] == run)]
+            if not rs:
+                continue
+            tm = tstats(rs)
+            if run == "all":
+                DENSE_FOLLOWUP[int(t)] = tm[0]
+                DENSE_FOLLOWUP_STATS[t] = (tm, stats([fnum(r["gflops_dense"]) for r in rs]),
+                                           pct([fnum(r["ghz"]) for r in rs], 0.5))
+            pr.append([run, int(t), len(rs), *tm, *stats([fnum(r["gflops_dense"]) for r in rs]),
+                       *stats([fnum(r["ghz"]) for r in rs]), *stats([r["gpg"] for r in rs]),
+                       pct(fin([f(r, "oncpu") for r in rs]), 0.5)])
+    write("dense8t_runs", ["run", "threads", "samples", "time_ms_median", "time_ms_q25", "time_ms_q75",
+                           "gflops_median", "gflops_q25", "gflops_q75", "ghz_median", "ghz_q25", "ghz_q75",
+                           "gflops_per_ghz_median", "gflops_per_ghz_q25", "gflops_per_ghz_q75", "oncpu_median"], pr)
+    g = group(rows, ["tag", "threads"])
+    med = {k: tstats(v) for k, v in g.items()}
+    out = []
+    for k in sorted(g, key=lambda k: (k[0], int(k[1]))):
+        tag, t = k
+        rs = g[k]
+        clean = [r for r in rs if f(r, "oncpu") >= 0.99]
+        self1 = (tag, "1")
+        out.append([tag, rs[0]["density_req"], int(t), len(rs), *med[k],
+                    *stats([fnum(r["gflops_dense"]) for r in rs]),
+                    *stats([fnum(r["ghz"]) for r in rs]),
+                    pct(fin([f(r, "ghz_task") for r in rs]), 0.5),
+                    *stats([r["gpg"] for r in rs]),
+                    pct(fin([f(r, "oncpu") for r in rs]), 0.5), min(fin([f(r, "oncpu") for r in rs])),
+                    pct(fin([f(r, "nivcsw") for r in rs]), 0.5), pct(fin([r["sib"] for r in rs]), 0.5), len(clean),
+                    pct([fnum(r["gflops_dense"]) for r in clean], 0.5) if clean else float("nan"),
+                    med[self1][0] / med[k][0] if self1 in med else float("nan"),
+                    (med[k][2] - med[k][1]) / med[k][0] * 100,
+                    "/".join(sorted({r["cpus"] for r in rs}))])
+    write("dense8t", ["tag", "density_req", "threads", "reps", "time_ms_median", "time_ms_q25", "time_ms_q75",
+                      "gflops_median", "gflops_q25", "gflops_q75", "ghz_median", "ghz_q25", "ghz_q75",
+                      "ghz_task_median", "gflops_per_ghz_median", "gflops_per_ghz_q25", "gflops_per_ghz_q75",
+                      "oncpu_median", "oncpu_min", "nivcsw_median", "sibling_busy_median", "clean_reps", "gflops_clean_median",
+                      "speedup_vs_self1t", "rel_iqr_pct", "cpus"], out)
+    # per-sample table (for the scatter plot): GFLOP/s vs on-CPU fraction, 8T only
+    samp = [[r["run"], r["tag"], int(r["threads"]), fnum(r["gflops_dense"]), fnum(r["ghz"]), f(r, "ghz_task"),
+             f(r, "oncpu"), f(r, "nivcsw"), r["gpg"], r["sib"],
+             "unknown" if math.isnan(r["sib"]) else ("idle" if r["sib"] == 0 else "busy")]
+            for r in rows if r["threads"] == "8"]
+    write("dense8t_samples", ["run", "tag", "threads", "gflops", "ghz", "ghz_task", "oncpu", "nivcsw", "gflops_per_ghz",
+                              "sibling_busy", "sib_class"], samp)
+    # 8T samples split by whether any SMT sibling of the measured cores was busy (runs with procstat only)
+    sp = []
+    s8 = [r for r in rows if r["threads"] == "8" and not math.isnan(r["sib"])]
+    for name, sel in (("siblings_idle", [r for r in s8 if r["sib"] == 0]),
+                      ("siblings_busy", [r for r in s8 if r["sib"] > 0])):
+        if sel:
+            sp.append([name, len(sel), *stats([fnum(r["gflops_dense"]) for r in sel]),
+                       pct([fnum(r["ghz"]) for r in sel], 0.5), pct([r["gpg"] for r in sel], 0.5),
+                       pct([r["sib"] for r in sel], 0.5)])
+    write("dense8t_sib", ["group", "samples", "gflops_median", "gflops_q25", "gflops_q75", "ghz_median",
+                          "gflops_per_ghz_median", "sibling_busy_median"], sp)
+    # controlled SMT-sibling test
+    run3, rows3 = load("smt")
+    if rows3:
+        provenance.append(("smt", run3))
+        sb3 = sibling_busy(latest_run("smt"), rows3)
+        for r, b in zip(rows3, sb3):
+            r["sib"] = b
+        g3 = group(rows3, ["tag"])
+        out3 = []
+        for k in sorted(g3):
+            rs = g3[k]
+            out3.append([k[0], len(rs), *tstats(rs), *stats([fnum(r["gflops_dense"]) for r in rs]),
+                         pct([fnum(r["ghz"]) for r in rs], 0.5),
+                         *stats([fnum(r["gflops_dense"]) / fnum(r["ghz"]) for r in rs]),
+                         pct([fnum(r["oncpu"]) for r in rs], 0.5), pct([r["sib"] for r in rs], 0.5)])
+        write("smt", ["tag", "reps", "time_ms_median", "time_ms_q25", "time_ms_q75", "gflops_median", "gflops_q25",
+                      "gflops_q75", "ghz_median", "gflops_per_ghz_median", "gflops_per_ghz_q25",
+                      "gflops_per_ghz_q75", "oncpu_median", "sibling_busy_median"], out3)
+    # sustained run
+    run2, rows2 = load("sustained")
+    if rows2:
+        provenance.append(("sustained", run2))
+        d = latest_run("sustained")
+        temps = list(csv.DictReader(open(os.path.join(d, "temps.csv"))))
+        cur = {}
+        cf = os.path.join(d, "curfreq.csv")
+        if os.path.exists(cf):
+            for line in open(cf):
+                i, v = line.strip().split(",", 1)
+                ks = [float(x) for x in v.split()]
+                cur[int(i)] = sum(ks) / len(ks) / 1e6
+        out2 = []
+        for i, r in enumerate(rows2):
+            tm = temps[i] if i < len(temps) else {}
+            out2.append([i + 1, fnum(tm.get("t_s", "nan")), fnum(tm.get("pkg_temp_mC", "nan")) / 1000,
+                         fnum(r["gflops_dense"]), fnum(r["ghz"]), fnum(r.get("ghz_task", "nan")),
+                         fnum(r.get("oncpu", "nan")), fnum(r.get("nivcsw", "nan")), cur.get(i + 1, float("nan")),
+                         fnum(r.get("sys_frac", "nan"))])
+        write("sustained", ["i", "t_s", "pkg_temp_c", "gflops", "ghz", "ghz_task", "oncpu", "nivcsw", "cur_ghz_mean",
+                            "sys_frac"], out2)
+
+
 def do_noise():
     """Median relative IQR (IQR / median time) of the break-even sweep, per kernel family and thread count."""
     path = os.path.join(PROC, "breakeven.csv")
@@ -513,7 +710,8 @@ def main():
     roofs = do_probes()
     do_baseline()
     do_schedule()
-    do_scaling()
+    do_dense8t()          # first: its pooled tiled-dense times replace the scaling run's (A2_02) and feed
+    do_scaling()          # the 8T cross-over sensitivity in do_breakeven
     do_breakeven(roofs)
     do_working_set()
     do_pitfall()

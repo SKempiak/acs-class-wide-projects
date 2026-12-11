@@ -1,0 +1,3 @@
+tag,reps,time_ms_median,time_ms_q25,time_ms_q75,gflops_median,gflops_q25,gflops_q75,ghz_median,gflops_per_ghz_median,gflops_per_ghz_q25,gflops_per_ghz_q75,oncpu_median,sibling_busy_median
+smt_busy,7,31.5995,31.4834,31.6406,543.675,542.97,545.681,4.4402,122.518,122.254,123.056,0.9948,1
+smt_idle,7,21.4561,21.1451,22.0471,800.697,779.717,812.521,4.4286,181.906,176.124,182.188,0.9987,0

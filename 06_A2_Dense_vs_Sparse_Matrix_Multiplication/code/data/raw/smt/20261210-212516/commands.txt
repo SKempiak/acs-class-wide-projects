@@ -1,0 +1,21 @@
+taskset -c 1-9 /data/excalidev/repos/ACS-trackA/06_A2_Dense_vs_Sparse_Matrix_Multiplication/code/build/mmbench --seed 20261210 --reps 1 --min-time 0.05 --tag smt_idle --op dense --variant tiled --M 2048 --N 2048 --K 2048 --threads 8
+spinners: taskset -c <11..18> yes > /dev/null (pids 295599 295600 295601 295602 295603 295604 295605 295606)
+taskset -c 1-9 /data/excalidev/repos/ACS-trackA/06_A2_Dense_vs_Sparse_Matrix_Multiplication/code/build/mmbench --seed 20261210 --reps 1 --min-time 0.05 --tag smt_busy --op dense --variant tiled --M 2048 --N 2048 --K 2048 --threads 8
+taskset -c 1-9 /data/excalidev/repos/ACS-trackA/06_A2_Dense_vs_Sparse_Matrix_Multiplication/code/build/mmbench --seed 20261210 --reps 1 --min-time 0.05 --tag smt_idle --op dense --variant tiled --M 2048 --N 2048 --K 2048 --threads 8
+spinners: taskset -c <11..18> yes > /dev/null (pids 295633 295634 295635 295636 295637 295638 295639 295640)
+taskset -c 1-9 /data/excalidev/repos/ACS-trackA/06_A2_Dense_vs_Sparse_Matrix_Multiplication/code/build/mmbench --seed 20261210 --reps 1 --min-time 0.05 --tag smt_busy --op dense --variant tiled --M 2048 --N 2048 --K 2048 --threads 8
+taskset -c 1-9 /data/excalidev/repos/ACS-trackA/06_A2_Dense_vs_Sparse_Matrix_Multiplication/code/build/mmbench --seed 20261210 --reps 1 --min-time 0.05 --tag smt_idle --op dense --variant tiled --M 2048 --N 2048 --K 2048 --threads 8
+spinners: taskset -c <11..18> yes > /dev/null (pids 295667 295668 295669 295670 295671 295672 295673 295674)
+taskset -c 1-9 /data/excalidev/repos/ACS-trackA/06_A2_Dense_vs_Sparse_Matrix_Multiplication/code/build/mmbench --seed 20261210 --reps 1 --min-time 0.05 --tag smt_busy --op dense --variant tiled --M 2048 --N 2048 --K 2048 --threads 8
+taskset -c 1-9 /data/excalidev/repos/ACS-trackA/06_A2_Dense_vs_Sparse_Matrix_Multiplication/code/build/mmbench --seed 20261210 --reps 1 --min-time 0.05 --tag smt_idle --op dense --variant tiled --M 2048 --N 2048 --K 2048 --threads 8
+spinners: taskset -c <11..18> yes > /dev/null (pids 295701 295702 295703 295704 295705 295706 295707 295708)
+taskset -c 1-9 /data/excalidev/repos/ACS-trackA/06_A2_Dense_vs_Sparse_Matrix_Multiplication/code/build/mmbench --seed 20261210 --reps 1 --min-time 0.05 --tag smt_busy --op dense --variant tiled --M 2048 --N 2048 --K 2048 --threads 8
+taskset -c 1-9 /data/excalidev/repos/ACS-trackA/06_A2_Dense_vs_Sparse_Matrix_Multiplication/code/build/mmbench --seed 20261210 --reps 1 --min-time 0.05 --tag smt_idle --op dense --variant tiled --M 2048 --N 2048 --K 2048 --threads 8
+spinners: taskset -c <11..18> yes > /dev/null (pids 295735 295736 295737 295738 295739 295740 295741 295742)
+taskset -c 1-9 /data/excalidev/repos/ACS-trackA/06_A2_Dense_vs_Sparse_Matrix_Multiplication/code/build/mmbench --seed 20261210 --reps 1 --min-time 0.05 --tag smt_busy --op dense --variant tiled --M 2048 --N 2048 --K 2048 --threads 8
+taskset -c 1-9 /data/excalidev/repos/ACS-trackA/06_A2_Dense_vs_Sparse_Matrix_Multiplication/code/build/mmbench --seed 20261210 --reps 1 --min-time 0.05 --tag smt_idle --op dense --variant tiled --M 2048 --N 2048 --K 2048 --threads 8
+spinners: taskset -c <11..18> yes > /dev/null (pids 295769 295770 295771 295772 295773 295774 295775 295776)
+taskset -c 1-9 /data/excalidev/repos/ACS-trackA/06_A2_Dense_vs_Sparse_Matrix_Multiplication/code/build/mmbench --seed 20261210 --reps 1 --min-time 0.05 --tag smt_busy --op dense --variant tiled --M 2048 --N 2048 --K 2048 --threads 8
+taskset -c 1-9 /data/excalidev/repos/ACS-trackA/06_A2_Dense_vs_Sparse_Matrix_Multiplication/code/build/mmbench --seed 20261210 --reps 1 --min-time 0.05 --tag smt_idle --op dense --variant tiled --M 2048 --N 2048 --K 2048 --threads 8
+spinners: taskset -c <11..18> yes > /dev/null (pids 295804 295805 295806 295807 295808 295809 295810 295811)
+taskset -c 1-9 /data/excalidev/repos/ACS-trackA/06_A2_Dense_vs_Sparse_Matrix_Multiplication/code/build/mmbench --seed 20261210 --reps 1 --min-time 0.05 --tag smt_busy --op dense --variant tiled --M 2048 --N 2048 --K 2048 --threads 8

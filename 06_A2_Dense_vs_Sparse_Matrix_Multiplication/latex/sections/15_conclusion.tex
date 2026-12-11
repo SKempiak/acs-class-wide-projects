@@ -9,7 +9,7 @@ engine: its useful rate is set by moving one row of $B$ per nonzero through the 
 of the dense rate at 1 thread, and it gains less from threads (\cref{sec:scaling}). The cross-over density
 is, to first order, the ratio of the two rates (\cref{sec:roofline}): about
 \csvq[0]{crossover}{tag=sq,gen=uniform,threads=1}{crossover_pct}\,\% with one thread and
-\csvq[0]{crossover}{tag=sq,gen=uniform,threads=8}{crossover_pct}\,\% with eight for uniform matrices, higher
+\csvq[0]{crossover}{tag=sq,gen=uniform,threads=8}{crossover_pct}--\csvq[0]{crossover}{tag=sq,gen=uniform,threads=8}{crossover_followup_dense_pct}\,\% with eight for uniform matrices, higher
 for banded matrices that reuse $B$ rows (\cref{sec:breakeven}). Conversion is cheap unless $B$ is skinny and
 the matrix is used once (\cref{sec:conversion}).
 

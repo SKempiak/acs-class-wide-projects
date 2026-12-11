@@ -57,7 +57,7 @@ robust threading (static vs.\ dynamic on a skewed matrix).}
     \end{tikzpicture}
   \end{subfigure}}
   \caption{Thread scaling at $n=2048$ (medians of 5; IQR bars on selected series; legend applies to both
-  panels). Dense kernels scale with cores; CSR-SIMD at 1\,\% stops scaling at 4 threads, at 10\,\% it reaches
+  panels). Tiled dense: pooled follow-up runs (\cref{sec:dense8t}; 42--126 samples per point, no 9-thread point). Dense kernels scale with cores; CSR-SIMD at 1\,\% stops scaling at 4 threads, at 10\,\% it reaches
   \csvq[1]{scaling}{kernel=csr-simd,density_req=0.1,threads=8}{speedup_vs_self1t}$\times$. Scalar CSR,
   at a quarter of the per-core FLOP rate, never saturates memory and scales further.}\label{fig:scaling}
 \end{figure}
@@ -81,17 +81,18 @@ robust threading (static vs.\ dynamic on a skewed matrix).}
   \end{tabular}
 \end{table}
 
-\paragraph{Result (\cref{fig:scaling}, \cref{tab:decomp}).} \emph{Dense:} the tiled kernel reaches
-\csvq{scaling}{kernel=dense-tiled,density_req=1,threads=8}{gflops_median}\gflops{} at 8 threads, a speedup of
-\csvq[1]{scaling}{kernel=dense-tiled,density_req=1,threads=8}{speedup_vs_self1t}$\times$, less than the
-$\approx7\times$ we predicted. The recorded clock explains most of the gap: the 8-thread runs ran at
-\csvq[2]{scaling}{kernel=dense-tiled,density_req=1,threads=8}{ghz_median}\,GHz against
-\csvq[2]{scaling}{kernel=dense-tiled,density_req=1,threads=1}{ghz_median}\,GHz for one thread, so per cycle
-the scaling is \csvget\aA{scaling}{kernel=dense-tiled,density_req=1,threads=8}{speedup_vs_self1t}%
-\csvget\aB{scaling}{kernel=dense-tiled,density_req=1,threads=8}{ghz_median}%
-\csvget\aC{scaling}{kernel=dense-tiled,density_req=1,threads=1}{ghz_median}%
-\begingroup\pgfkeys{/pgf/fpu=true,/pgf/fpu/output format=fixed}\pgfmathparse{\aA*\aC/\aB}\pgfmathprintnumber[fixed,precision=1]{\pgfmathresult}\endgroup$\times$;
-the rest is the short run and its wide IQR. The \emph{naive} SIMD loop is memory-bound at 1 thread yet scales
+\paragraph{Result (\cref{fig:scaling}, \cref{tab:decomp}).} \emph{Dense:} the tiled-kernel points come from the
+interleaved follow-up runs of \cref{sec:dense8t}, which supersede the scaling run's tiled rows. With 8 threads the
+kernel reaches a pooled median of \csvq{scaling}{kernel=dense-tiled,density_req=1,threads=8}{gflops_median}\gflops{}
+(IQR \csvq{scaling}{kernel=dense-tiled,density_req=1,threads=8}{gflops_q25}--\csvq{scaling}{kernel=dense-tiled,density_req=1,threads=8}{gflops_q75}),
+a speedup of \csvq[1]{scaling}{kernel=dense-tiled,density_req=1,threads=8}{speedup_vs_self1t}$\times$, less than the
+$\approx7\times$ we predicted. The clock explains only part of the gap
+(\csvq[2]{scaling}{kernel=dense-tiled,density_req=1,threads=8}{ghz_median} vs.\
+\csvq[2]{scaling}{kernel=dense-tiled,density_req=1,threads=1}{ghz_median}\,GHz). Most of the rest is
+interference on the SMT siblings of our cores, which \cref{sec:dense8t} measures: with idle siblings the kernel
+does \csvq{dense8t_sib}{group=siblings_idle}{gflops_per_ghz_median} GFLOP/s per GHz, i.e.\
+\csvget\aA{dense8t_sib}{group=siblings_idle}{gflops_per_ghz_median}\csvget\aB{dense8t}{tag=scal,threads=1}{gflops_per_ghz_median}\aratio{\aA}{\aB}$\times$
+the single-thread rate per cycle, close to the prediction. The \emph{naive} SIMD loop is memory-bound at 1 thread yet scales
 \csvq[1]{scaling}{kernel=dense-simd,density_req=1,threads=8}{speedup_vs_self1t}$\times$: each thread
 streams $B$ on its own, and more streams in flight raise the achieved L3/DRAM bandwidth, but it stays far below
 the tiled kernel (\csvq{scaling}{kernel=dense-simd,density_req=1,threads=8}{gflops_median} vs.\
@@ -108,6 +109,141 @@ from 4 to 8 threads (\csvq[1]{scaling}{kernel=csr-simd,density_req=0.01,threads=
 of $A$, so it scales further
 (\csvq[1]{scaling}{kernel=csr-simd,density_req=0.1,threads=8}{speedup_vs_self1t}$\times$). Scalar CSR scales best (\csvq[1]{scaling}{kernel=csr-scalar,density_req=0.1,threads=8}{speedup_vs_self1t}$\times$
 at 10\,\%) because it is too slow to saturate the shared caches. 9 threads help no kernel reliably.
+
+\subsection{Follow-up: two different 8-thread dense numbers}\label{sec:dense8t}
+
+The first version of this report quoted the tiled kernel at 8 threads as
+\csvq{scaling_tiled_old}{threads=8}{gflops_median}\gflops{} (scaling run) and as
+\csvq{breakeven}{tag=sq,gen=uniform,threads=8,density_req=0.01}{gflops_dense_dense}\gflops{} (break-even run)
+for the same $2048^3$ problem, and the scaling run's 8-thread samples ranged from
+\csvq{scaling_tiled_old}{threads=8}{gflops_q25} to \csvq{scaling_tiled_old}{threads=8}{gflops_q75} (IQR). The
+orchestrator's review (prompt \code{A2_02}, \cref{app:prompts}) asked us to find out why.
+
+\begin{hypothesis}
+  The two harness paths differ in two ways: the break-even run passes a sparse-ish $A$
+  (\code{--gen uniform --density} $d$, zeros included in the dense GEMM) and opens the L3-counter group, while the
+  scaling run uses a fully dense $A$ and only the cycle counter. Size, tile sizes ($M_C,K_C,N_C$), warm-up,
+  \code{min-time} and placement are identical in \code{commands.txt} and in the recorded \code{cpus} column
+  (cores 1--8). Neither difference should change the FLOP work of a dense kernel, so we expect the gap to be the
+  clock: the scaling run recorded \csvq[2]{scaling_tiled_old}{threads=8}{ghz_median}\,GHz on the master thread
+  and the break-even run \csvq[2]{breakeven}{tag=sq,gen=uniform,threads=8,density_req=0.01}{ghz_dense}\,GHz.
+  If so, GFLOP/s per GHz should agree between the two runs.
+\end{hypothesis}
+
+\begin{knobs}
+  Interleaved & 3 runs ($\le$\qty{90}{\second} of lock each) $\times$ 7 repetitions; per repetition every
+                configuration once, order rotated: scaling-path and break-even-path settings at $T\in\{1,2,4,8\}$,
+                plus 8T with the two differences crossed ($A$ density 100, 50, 1, 0.1\,\%; cycle or L3 counters) \\
+  Sustained   & 8T back to back for \qty{60}{\second} ($\ge$\qty{1}{\second} per sample); package temperature
+                (\code{coretemp}) and the kernel's frequency estimate (\code{scaling_cur_freq}, APERF/MPERF) of
+                cores 1--8 logged per sample \\
+  SMT test    & 8T with the SMT siblings 11--18 of cores 1--8 idle vs.\ each running \code{yes > /dev/null},
+                interleaved, 7 repetitions \\
+  Per sample  & cycles:u over wall time and over master-thread CPU time (task clock), process CPU time
+                $/(T\times\text{wall})$ (\enquote{on-CPU}), involuntary context switches, system-time share,
+                busy share of the SMT siblings from \code{/proc/stat} \\
+  Scripts     & \code{run.sh dense8t}, \code{run.sh sustained}, \code{run.sh smt} \\
+\end{knobs}
+
+\begin{table}[tbp]
+  \centering\small
+  \caption{Tiled dense GEMM, $2048^3$, 8 threads, by source: median GFLOP/s [IQR], median master-thread clock
+  (cycles:u / wall) and median GFLOP/s per GHz. Files \code{scaling_tiled_old.csv}, \code{breakeven.csv},
+  \code{dense8t_runs.csv}, \code{dense8t_sib.csv}, \code{smt.csv}.}\label{tab:dense8t}
+  \newcommand{\drun}[2]{#1 & \csvq{dense8t_runs}{run=#2,threads=8}{gflops_median}\,{\scriptsize[\csvq{dense8t_runs}{run=#2,threads=8}{gflops_q25},\,\csvq{dense8t_runs}{run=#2,threads=8}{gflops_q75}]}
+     & \csvq[2]{dense8t_runs}{run=#2,threads=8}{ghz_median} & \csvq{dense8t_runs}{run=#2,threads=8}{gflops_per_ghz_median} \\}
+  \begin{tabular}{@{}lrrr@{}}
+    \toprule
+    Source & GFLOP/s & GHz & GFLOP/s per GHz \\
+    \midrule
+    Scaling run (superseded) & \csvq{scaling_tiled_old}{threads=8}{gflops_median}\,{\scriptsize[\csvq{scaling_tiled_old}{threads=8}{gflops_q25},\,\csvq{scaling_tiled_old}{threads=8}{gflops_q75}]}
+      & \csvq[2]{scaling_tiled_old}{threads=8}{ghz_median}
+      & \csvget\oA{scaling_tiled_old}{threads=8}{gflops_median}\csvget\oB{scaling_tiled_old}{threads=8}{ghz_median}\aratio[0]{\oA}{\oB} \\
+    Break-even run ($d=1\,\%$) & \csvq{breakeven}{tag=sq,gen=uniform,threads=8,density_req=0.01}{gflops_dense_dense}
+      & \csvq[2]{breakeven}{tag=sq,gen=uniform,threads=8,density_req=0.01}{ghz_dense}
+      & \csvget\oC{breakeven}{tag=sq,gen=uniform,threads=8,density_req=0.01}{gflops_dense_dense}\csvget\oD{breakeven}{tag=sq,gen=uniform,threads=8,density_req=0.01}{ghz_dense}\aratio[0]{\oC}{\oD} \\
+    \midrule
+    \drun{Follow-up run 1}{20261210-211528}
+    \drun{Follow-up run 2}{20261210-212155}
+    \drun{Follow-up run 3}{20261210-212516}
+    \drun{\textbf{Pooled follow-up (used)}}{all}
+    \midrule
+    Run 3, SMT siblings idle & \csvq{dense8t_sib}{group=siblings_idle}{gflops_median} & \csvq[2]{dense8t_sib}{group=siblings_idle}{ghz_median} & \csvq{dense8t_sib}{group=siblings_idle}{gflops_per_ghz_median} \\
+    Run 3, a sibling busy    & \csvq{dense8t_sib}{group=siblings_busy}{gflops_median} & \csvq[2]{dense8t_sib}{group=siblings_busy}{ghz_median} & \csvq{dense8t_sib}{group=siblings_busy}{gflops_per_ghz_median} \\
+    SMT test, siblings idle  & \csvq{smt}{tag=smt_idle}{gflops_median} & \csvq[2]{smt}{tag=smt_idle}{ghz_median} & \csvq{smt}{tag=smt_idle}{gflops_per_ghz_median} \\
+    SMT test, siblings spinning & \csvq{smt}{tag=smt_busy}{gflops_median} & \csvq[2]{smt}{tag=smt_busy}{ghz_median} & \csvq{smt}{tag=smt_busy}{gflops_per_ghz_median} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[tbp]
+  \centering
+  \csvget\idleRate{dense8t_sib}{group=siblings_idle}{gflops_per_ghz_median}%
+  \IfDataExists{sustained}{%
+  \begin{subfigure}[t]{0.49\linewidth}
+    \begin{tikzpicture}
+      \begin{axis}[acs, height=0.66\linewidth, xlabel={time since start (s)}, ylabel={GHz}, ymin=2.5, ymax=5,
+          legend style={font=\scriptsize, at={(0.5,-0.3)}, anchor=north, legend columns=2}]
+        \addplot+[mark=*, mark size=1.2pt] table[x=t_s, y=cur_ghz_mean] {data/sustained.csv}; \addlegendentry{kernel estimate, cores 1--8}
+        \addplot+[mark=square*, mark size=1.2pt] table[x=t_s, y=ghz] {data/sustained.csv}; \addlegendentry{cycles:u / wall, master}
+      \end{axis}
+    \end{tikzpicture}
+    \caption{60\,s of back-to-back 8T tiled GEMM.}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.49\linewidth}
+    \begin{tikzpicture}
+      \begin{axis}[acs, height=0.66\linewidth, xlabel={master clock (GHz)}, ylabel={GFLOP/s}, xmin=2.5, xmax=5, ymin=0, ymax=900,
+          legend style={font=\scriptsize, at={(0.5,-0.3)}, anchor=north, legend columns=2}]
+        \addplot[only marks, mark=o, gray, mark size=1.5pt] table[x=ghz, y=gflops, only if={sib_class}{unknown}] {data/dense8t_samples.csv}; \addlegendentry{runs 1--2}
+        \addplot[only marks, mark=*, blue, mark size=1.5pt] table[x=ghz, y=gflops, only if={sib_class}{idle}] {data/dense8t_samples.csv}; \addlegendentry{run 3, siblings idle}
+        \addplot[only marks, mark=triangle*, red, mark size=2pt] table[x=ghz, y=gflops, only if={sib_class}{busy}] {data/dense8t_samples.csv}; \addlegendentry{run 3, a sibling busy}
+        \addplot[black, dashed, domain=2.5:5, samples=2] {\idleRate*x}; \addlegendentry{idle-sibling rate}
+      \end{axis}
+    \end{tikzpicture}
+    \caption{All 126 follow-up 8T samples.}
+  \end{subfigure}}
+  \caption{Why 8-thread dense GEMM varies. (a) The all-core clock drops from $\approx$4.5\,GHz to 3.2--3.5\,GHz
+  within seconds of sustained 8-core AVX2 load (package 53--65\,\textdegree C). (b) At a given clock, samples
+  during which an SMT sibling of a measured core was busy fall well below the idle-sibling line.}\label{fig:dense8t}
+\end{figure}
+
+\paragraph{Result (\cref{tab:dense8t,fig:dense8t}).} The hypothesis is confirmed for the original pair of runs
+and refined by a second cause.
+(i)~\emph{The harness paths are equivalent.} In the pooled follow-up, scaling-path and break-even-path settings
+give \csvq{dense8t}{tag=scal,threads=8}{gflops_median} and \csvq{dense8t}{tag=brk,threads=8}{gflops_median}\gflops{}
+at 8T, and the crossed configurations (fully dense $A$ with L3 counters, 1\,\% with cycle counters, 50\,\% and
+0.1\,\% density) \csvq{dense8t}{tag=x_d1_llc,threads=8}{gflops_median},
+\csvq{dense8t}{tag=x_d0.01_cyc,threads=8}{gflops_median}, \csvq{dense8t}{tag=x_d0.5_llc,threads=8}{gflops_median} and
+\csvq{dense8t}{tag=x_d0.001_llc,threads=8}{gflops_median}\gflops{}: neither the zeros in $A$ nor the counter group
+matter. Placement was identical (cores 1--8 in every sample), the on-CPU fraction was
+$\ge$\csvq[2]{dense8t}{tag=scal,threads=8}{oncpu_min} (no thread was descheduled) and system time was negligible.
+(ii)~\emph{Clock.} Normalized by the recorded clock, the two original runs agree within 8\,\% (last column of
+\cref{tab:dense8t}); the scaling run simply ran at a lower all-core clock. \Cref{fig:dense8t}a shows where that
+comes from: under sustained 8-core load the kernel's frequency estimate falls from
+\csvq[2]{sustained}{i=1}{cur_ghz_mean}\,GHz in the first second to 3.2--3.5\,GHz within about 6\,s and stays
+there, at a package temperature of \csvq{sustained}{i=1}{pkg_temp_c}\,\textdegree C falling to
+\csvq{sustained}{i=31}{pkg_temp_c}\,\textdegree C, i.e.\ not thermal throttling, and the RAPL limits we can read
+are 224\,W for both PL1 and PL2. We could not identify the limiter without root (no RAPL energy, no MSRs); a
+board current/power limit is the likely candidate. In the scaling run the 8T tiled call came directly after the
+8T scalar and naive-SIMD calls of the same repetition, several seconds of all-core load, so it ran in the low-clock
+regime; the break-even run alternated each 8T dense call with two CSR calls (cache-bound, lower power) and single-threaded matrix generation.
+(iii)~\emph{SMT siblings.} At the \emph{same} clock, a busy sibling costs a third of the throughput: the
+controlled test gives \csvq{smt}{tag=smt_idle}{gflops_median} vs.\ \csvq{smt}{tag=smt_busy}{gflops_median}\gflops{}
+at \csvq[2]{smt}{tag=smt_idle}{ghz_median} vs.\ \csvq[2]{smt}{tag=smt_busy}{ghz_median}\,GHz. One slowed core
+delays all eight at every packed-$B$ barrier. Run~2 sat at the busy-sibling rate throughout, and in run~3 the slow
+samples are exactly those with sibling activity (\cref{fig:dense8t}b). The siblings 11--19 are outside our pinning
+but not reserved by the lock: other agents' unpinned work (e.g.\ \code{pdflatex}, seen in a \code{ps} snapshot on
+cores 3 and 5) can land there.
+
+\paragraph{Consequences.} We use the pooled follow-up as the 8-thread dense number
+(\csvq{dense8t_runs}{run=all,threads=8}{gflops_median}\gflops{}, IQR
+\csvq{dense8t_runs}{run=all,threads=8}{gflops_q25}--\csvq{dense8t_runs}{run=all,threads=8}{gflops_q75}); its
+distribution is bimodal, and the honest summary is \enquote{560--800\gflops{} depending on clock regime and
+sibling activity}, or a clock-normalized \csvq{dense8t_sib}{group=siblings_idle}{gflops_per_ghz_median} GFLOP/s per
+GHz with idle siblings. The other 8T values of the scaling run (naive SIMD, CSR) were measured in the same
+low-clock regime (master clock \csvq[2]{scaling}{kernel=dense-simd,density_req=1,threads=8}{ghz_median}\,GHz for
+naive SIMD) and were not re-run, so their 8T speedups are pessimistic by up to $\sim$20\,\%. The 8T cross-over
+is recomputed in \cref{sec:breakeven}.
 
 \subsection{Static vs.\ dynamic scheduling on a skewed matrix}\label{sec:schedule}
 

@@ -54,6 +54,9 @@ scripts/run.sh tests        # make test output for the report (CPUs 0/10, no loc
 | `breakeven` | 2048³: uniform (10 densities 0.1–50 %), power-law and banded (8 densities); M=K=4096, N=256 uniform; 1 and 8 threads; dense tiled vs CSR SIMD (tile 64 and full); conversion time |
 | `working_set` | n = 48 … 4096, 1 thread, dense naive/tiled and CSR 1 %, with counters; `perf stat` cross-check at 4 points |
 | `pitfall` | CSR row-major vs column-major B (scalar and gather-SIMD), 0.1/1/5 %, 1 and 8 threads, with counters |
+| `dense8t` | follow-up A2_02: tiled dense 1/2/4/8T, scaling-path vs break-even-path settings and crossed 8T variants, 7 interleaved reps, `/proc/stat` sibling activity per sample |
+| `sustained` | follow-up: 8T tiled dense back to back for 60 s, package temperature and kernel frequency estimate per sample |
+| `smt` | follow-up: 8T tiled dense with SMT siblings 11–18 idle vs running `yes` spinners, 7 interleaved reps |
 
 Knobs (environment variables of `run.sh`): `REPS` (5), `MIN_TIME` (0.05 s per repetition), `SEED`,
 `CPUS` (1-9), `TILE` (64), `SCHED`/`CHUNK` (dynamic/16, CSR schedule outside the schedule
@@ -76,6 +79,8 @@ data/raw/<experiment>/<YYYYmmdd-HHMMSS>/raw.csv       one row per repetition
                                         build.txt     git state, compiler, flags, OpenMP env
                                         commands.txt  every command in execution order
                                         perf_*.txt    perf stat cross-check (working_set only)
+                                        procstat.csv  per-CPU busy/idle ticks around each call (dense8t, smt)
+                                        temps.csv, curfreq.csv  package temperature, scaling_cur_freq (sustained)
 data/raw/tests/<run>/validate.txt                     make test output
 data/processed/*.csv                                  scripts/process.py (newest run per experiment)
 ```
@@ -84,7 +89,8 @@ data/processed/*.csv                                  scripts/process.py (newest
 (`scripts/run.sh process` or `python3 scripts/process.py`). Its docstring lists the columns.
 Besides one table per experiment it writes `roofs.csv`, `roofline.csv`, `crossover.csv`,
 `scaling_decomp.csv`, `perf_check.csv` (perf stat vs. in-process counters), `noise.csv` (relative
-IQR summary of the break-even sweep) and `provenance.csv` (which raw run fed each table).
+IQR summary of the break-even sweep), `dense8t*.csv`, `scaling_tiled_old.csv`, `smt.csv`, `sustained.csv`
+(A2_02 follow-up on the 8-thread dense discrepancy; `dense8t` pools all its runs) and `provenance.csv` (which raw run fed each table).
 
 ## Rebuilding the report
 

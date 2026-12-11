@@ -12,6 +12,8 @@ L=/tmp/claude-1000/s/135918132432/scratchpad/bench.lock   # shared lock on the t
 flock -w 3600 $L scripts/run.sh probes baseline schedule scaling
 flock -w 3600 $L scripts/run.sh breakeven
 flock -w 3600 $L scripts/run.sh working_set pitfall
+flock -w 3600 $L scripts/run.sh dense8t     # x3 (A2_02 follow-up), then:
+flock -w 3600 $L scripts/run.sh sustained smt
 scripts/run.sh tests                              # make test output kept for the tests table
 python3 scripts/process.py                        # raw -> data/processed (also run by run.sh)
 cd ../.. && 00_common/code/scripts/sync_data.sh 06_A2_Dense_vs_Sparse_Matrix_Multiplication
@@ -23,7 +25,7 @@ make a2
   \centering\small
   \caption{Raw data behind each figure and table (directories under \code{code/data/raw/}; each holds
   \code{raw.csv}, \code{env.txt}, \code{build.txt} and \code{commands.txt}). \code{process.py} uses the
-  newest run of each experiment; that run is listed in \code{data/provenance.csv}.}\label{tab:raw-data}
+  newest run of each experiment (all three \code{dense8t} runs pooled); the runs used are listed in \code{data/provenance.csv}. Superseded but kept: the first \code{probes} run (too-short STREAM samples) and the tiled-dense rows of the \code{scaling} run.}\label{tab:raw-data}
   \begin{tabularx}{\linewidth}{@{}Xl@{}}
     \toprule
     Figure / table & Raw run directory \\
@@ -31,7 +33,10 @@ make a2
     \Cref{tab:roofs}, roofs in \cref{fig:roofline} & \runof{probes} \\
     \Cref{tab:baseline}, \cref{fig:tiles} & \runof{baseline} \\
     \Cref{fig:schedule} & \runof{schedule} \\
-    \Cref{fig:scaling}, \cref{tab:decomp} & \runof{scaling} \\
+    \Cref{fig:scaling}, \cref{tab:decomp} (tiled dense rows superseded) & \runof{scaling} \\
+    \Cref{tab:dense8t,fig:dense8t}b, tiled dense in \cref{fig:scaling}, 8T $d^\ast$ sensitivity & \code{dense8t/}: 3 runs pooled \\
+    \Cref{fig:dense8t}a & \runof{sustained} \\
+    SMT rows of \cref{tab:dense8t} & \runof{smt} \\
     \Cref{fig:breakeven,fig:breakeven-struct,fig:roofline,fig:conversion}, \cref{tab:crossover}, \code{noise.csv} & \runof{breakeven} \\
     \Cref{fig:workingset}, \code{perf_check.csv} (\code{perf_*.txt}) & \runof{working_set} \\
     \Cref{tab:pitfall} & \runof{pitfall} \\
