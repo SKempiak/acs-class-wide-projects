@@ -1,0 +1,41 @@
+% !TeX root = ../main.tex
+\section{Negative and Failure Cases}\label{sec:negative}
+\rubric{Analysis and insight}{30}{Where the mechanism does not help or hurts, and where our predictions or
+measurements failed.}
+
+\def\ngTwo{2}%
+\paragraph{SMT co-scheduling can lose throughput.} The slowdowns of \cref{sec:smt} translate into a throughput
+verdict for a scheduler that must place two identical jobs on one core: running them on the two siblings
+completes $2/s_{\text{sib}}$ jobs per unit time relative to running them one after another on that core
+($s_{\text{sib}}$ from \cref{fig:smt-pairs}; 2 = perfect SMT, below 1 = SMT loses). For two DRAM chases (\csvget\ngC{smt_diag}{idx=4}{sib_rslow_median}\aoratio[2]{\ngTwo}{\ngC}) and two latency-bound FMA
+chains (\csvget\ngD{smt_diag}{idx=0}{sib_rslow_median}\aoratio[2]{\ngTwo}{\ngD}) it is close to the ideal 2. For two port-bound \code{fma_indep} threads it is
+\csvget\ngA{smt_diag}{idx=1}{sib_rslow_median}\aoratio[2]{\ngTwo}{\ngA}: SMT gives nothing, and the same two jobs on two cores would run twice as fast. For two L2-resident chases it
+is \csvget\ngB{smt_diag}{idx=3}{sib_rslow_median}\aoratio[2]{\ngTwo}{\ngB}, \emph{below one}: the pair thrashes the shared L2 and completes less work than time-slicing the two jobs
+on one core would (each job alone keeps its \qty{192}{\kibi\byte} in the L2). Placing the two jobs on separate cores
+avoids that (slowdown \csvq[2]{smt_diag}{idx=3}{other_rslow_median}). The \code{stream} pair gains only a little
+(\csvget\ngE{smt_diag}{idx=5}{sib_rslow_median}\aoratio[2]{\ngTwo}{\ngE}), because the two threads
+share DRAM bandwidth and the partitioned load buffers.
+
+
+\paragraph{Huge pages can cost memory and latency.} In the run-time experiments huge pages never made a kernel
+slower, but \cref{tab:fault} shows their two failure modes: a sparse toucher of a \qty{4}{\gibi\byte} mapping
+becomes resident with \csvq[0]{fault_table}{label=4g,pages=2m}{sparse_rss_mib} instead of
+\csvq[0]{fault_table}{label=4g,pages=4k}{sparse_rss_mib}~MiB (silently, under the default policy), and single
+first touches stall for up to \csvq[0]{fault_table}{label=4g,pages=2m}{max_us}\,\textmu s.
+
+\paragraph{Predictions that failed.} Three of our predictions were wrong, and we report them as measured
+rather than adjusting the hypotheses afterwards: (i) the \code{fma_dep} sibling slows \code{fma_indep} by
+\smtsl{fma_indep}{fma_dep}{sib}$\times$, not 1.07$\times$ (\cref{sec:smt-ports}); (ii) the THP gain at
+\qty{1}{\gibi\byte} is \tsp{chase}{1g}$\times$, below the predicted 1.3--1.6$\times$, because most page-table
+entries still hit in the L3; (iii) a streaming thread loses $\approx$\qty{20}{\percent} next to a sibling that
+does not touch memory, an effect we did not anticipate. Two observations remain unexplained: the L1 chase runs
+\qty{2}{\percent} \emph{faster} with an FMA sibling, and the \qty{16}{\mebi\byte} THP point varies far more
+between repetitions than its neighbours.
+
+\paragraph{A failed measurement.} Our first complete SMT run was wrong, not noisy: firmware stole
+up to a quarter of some windows from all cores at once, invisibly to the kernel, and the resulting slowdowns
+(\cref{sec:pitfall}) looked plausible. It was detected only because the cycle-based and time-based slowdowns of
+the same windows disagreed. The data of that run is kept in \code{data/raw/superseded/} and is used only as
+evidence in \cref{tab:pitfall-gpe}. Our fix for it, starting each window after an ACPI burst, failed too: it
+moved windows \emph{into} the stolen time (\cref{sec:pitfall}); only the \code{ref-cycles} accounting
+saved the data.

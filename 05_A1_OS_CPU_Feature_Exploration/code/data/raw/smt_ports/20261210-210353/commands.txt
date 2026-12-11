@@ -1,0 +1,1 @@
+taskset -c 1-9,11-19 /data/excalidev/repos/ACS-trackA/05_A1_OS_CPU_Feature_Exploration/code/build/a1bench --cpu 2 --sib 12 --other 3 --reps 7 --ms 200 --warm-ms 50 --seed 20261210 --tag ports --kernels fma_indep,fma_dep --co none,fma_dep,fma_indep,chase@16k --pages 2m --place sib --ev ports,ports2 --header

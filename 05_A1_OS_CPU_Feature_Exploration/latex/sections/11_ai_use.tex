@@ -1,0 +1,50 @@
+% !TeX root = ../main.tex
+\section{AI-Use Note}\label{sec:ai-use}
+\rubric{AI-use/reproducibility}{10}{AI-use note, scripts, raw data and corrected benchmark pitfall.}
+
+Summarized from \code{AI_NOTES.md} (the agent's running log, in the project folder).
+\begin{description}[style=nextline]
+  \item[Who did what] This project was produced by a Claude Opus~5.5 sub-agent dispatched by an orchestrating
+    Claude Code session (also Claude Opus~5.5). The orchestrator chose the mechanisms and wrote the prompts
+    (\cref{app:prompts}, verbatim) and reviews the results; the sub-agent wrote all code
+    (\code{a1bench}, \code{faultbench}, \code{a1test}, the scripts), ran every timed experiment on the test
+    machine under the shared lock, and drafted this report. The student reviews, edits and submits it.
+  \item[What was independently tested] The code is checked by \code{make test} (\cref{sec:validation}): randomized
+    permutation tests, reference outputs, page-size verification from \code{smaps}, affinity and overlap checks,
+    counter magnitudes against first-principles expectations and against \code{perf stat}, and ASan/UBSan/TSan
+    builds. Every timed row carries its own verification columns (\cref{tab:sanity}).
+  \item[Mistakes caught and corrected] (in order; details in \code{AI_NOTES.md})
+    \begin{enumerate}[nosep]
+      \item The self-test expected 1.25 instructions per chase hop; the counter said 1.43. The disassembly showed
+            11 instructions per 8 hops plus the clock read: the expectation, not the code, was wrong.
+      \item A smoke test on a shared development CPU showed the FMA kernel at 2.2--3.3~GHz, which the agent first
+            attributed to the AVX2 frequency licence. The same row had 42 context switches in \qty{0.1}{\second}:
+            it was CPU contention. Since then every row records context switches and the analysis uses cycles
+            per op next to time.
+      \item ThreadSanitizer found a real data race: both threads wrote the shared volatile result sink of
+            \code{00_common}. Each thread now has its own sink.
+      \item Sanitizer builds reported 2 loads and 10 instructions per hop; counter checks are now skipped there.
+      \item \textbf{Firmware stolen time invalidated the first timed run} (time slowdowns of 1.2--1.4$\times$ with
+            unchanged cycles). The cause, an unmaskable ACPI event storm, led to burst-synchronised windows
+            (\cref{sec:stolen,sec:pitfall}); the run was kept as evidence and repeated.
+      \item The burst synchronisation itself first polled from the main thread, which is pinned to the primary's
+            CPU: \num{186} context switches per window. Caught by the context-switch column; the run was
+            discarded and the polling removed.
+      \item \code{cycles:u}/wall still varied 2.6--4.8~GHz, identically on two different cores, and could not
+            separate a lower package clock from stolen time. A \code{ref-cycles:u} counter now gives the true
+            clock and the fraction of wall time the thread ran (\cref{sec:stolen}).
+      \item With \code{ref-cycles} the clock was steady but the thread ran user code for only 0.7--1.0 of each
+            window, while \code{getrusage} charged the whole window as user time: the lost time is invisible to the
+            kernel. Slowdowns are now computed from time per op \emph{while running} (\code{nsr}), and the
+            \code{stolenprobe} diagnostic was added to the pitfall experiment.
+      \item A processing bug: the interaction slowdowns of \qty{2}{\mebi\byte} rows were divided by the
+            \qty{4}{\kibi\byte} baseline measured in the same process (an ``alone'' row came out at 0.86). Caught
+            because a baseline must be exactly 1; the key was fixed and the other outputs verified unchanged.
+      \item The refuted \code{fma_dep}/\code{fma_indep} prediction was not explained after the fact; port
+            counters were added and a separate follow-up run (\cref{sec:smt-ports}) tested the explanation.
+      \item \textbf{The burst synchronisation of item 5 did not work}: the final side-by-side measurement showed
+            that the stolen time follows a burst, so synchronised windows lost \emph{more} time
+            (\cref{sec:pitfall}). This was not tested before the main batch; the report keeps the data, relies
+            on \code{ref-cycles} and cycles per op, and states the limitation instead of re-running.
+    \end{enumerate}
+\end{description}

@@ -1,0 +1,65 @@
+% !TeX root = ../main.tex
+\section{Correctness and Sanity Checks}\label{sec:validation}
+\rubric{Experimental rigor / AI-use and reproducibility}{25+10}{Reference outputs, randomized tests,
+invariants, sanitizer runs; \code{make test} exits non-zero on failure.}
+
+\code{make test} (\code{scripts/validate.sh}) builds everything with \code{-Wall -Wextra} (no warnings) and runs
+three groups of checks on the development CPUs; its output from the final code is saved in
+\code{data/raw/validate/}. The result was \textbf{\csvq{validate}{item=a1test}{pass}/\csvq{validate}{item=a1test}{total}}
+checks passed in \code{a1test}, \textbf{\csvq{validate}{item=a1test_asan}{pass}/\csvq{validate}{item=a1test_asan}{total}}
+under AddressSanitizer+UBSan, \textbf{\csvq{validate}{item=a1test_tsan}{pass}/\csvq{validate}{item=a1test_tsan}{total}}
+under ThreadSanitizer, and \textbf{\csvq{validate}{item=validate}{pass}/\csvq{validate}{item=validate}{total}}
+end-to-end checks in \code{validate.sh}.
+
+\begin{description}[style=nextline, nosep, leftmargin=1em]
+  \item[Invariants and randomized tests (\code{a1test})] Sattolo permutations form a single cycle over all
+    elements (fixed sizes and 20 random sizes/seeds per run); the linked buffer is one ring that visits all
+    \num{131072} lines of an \qty{8}{\mebi\byte} buffer exactly once, for both page sizes, and the chase kernel
+    returns to its start after exactly $n$ hops; fewer than \qty{1}{\percent} of successors are the next line
+    and fewer than \qty{5}{\percent} stay in the same \qty{4}{\kibi\byte} page (the order is not
+    stride-prefetchable and every hop needs a new translation).
+  \item[Reference outputs] \code{fma_dep} and all 12 \code{fma_indep} chains match a scalar \code{fma()} loop
+    bit-exactly; \code{gather} and \code{stream} sums match scalar references.
+  \item[Page size, affinity, overlap] \code{MADV_HUGEPAGE} before first touch yields \code{AnonHugePages} equal to the
+    buffer size, \code{MADV_NOHUGEPAGE} yields 0 (and the two pitfalls of \cref{sec:pitfall} yield huge
+    pages); a thread pinned to each allowed CPU reports that CPU via \code{sched_getcpu()}; the sibling map
+    is symmetric; in a co-run the co-runner is active for \qty{100}{\percent} of the primary's window.
+  \item[Counter magnitudes] An L1-resident chase retires $\approx$1 load and 1.4 instructions per hop (8 loads
+    + \code{add/cmp/jb} per 8 hops plus the clock read, confirmed in the disassembly) at 4--5 cycles per hop
+    (L1 load-to-use latency); a \qty{64}{\mebi\byte} chase completes $\approx$0.9 page walks per hop with
+    \qty{4}{\kibi\byte} pages and $\approx$0 with \qty{2}{\mebi\byte} pages. The in-process walk count agrees with
+    \code{perf stat -e dtlb_load_misses.walk_completed:u} on the whole process.
+  \item[Sanitizers and per-row checks] ASan+UBSan and TSan builds of \code{a1test} (counter checks skipped there);
+    TSan found a real race (\cref{sec:ai-use}). Every timed row records placement at window start and end,
+    co-runner overlap, context switches, GPE events, \code{AnonHugePages} of each buffer and counter coverage;
+    \code{process.py} reports their worst values per experiment (\cref{tab:sanity}).
+\end{description}
+
+\begin{table}[tbp]
+  \centering\small
+  \caption{Per-window checks over every reported timed window: windows whose threads were on their CPUs at start
+  and end (of those pinned), smallest co-runner overlap, context switches of the primary per window (median /
+  max), windows with an ACPI GPE event (excluding the deliberately unsynchronised pitfall runs), smallest counter
+  coverage, smallest huge-page fraction of a \qty{2}{\mebi\byte} buffer, largest of a \qty{4}{\kibi\byte} buffer, and
+  the smallest run fraction and the share of windows with a run fraction below 0.95 (\cref{sec:stolen}). Data: \code{sanity.csv}.}\label{tab:sanity}
+  \IfDataExists{sanity}{\resizebox{\linewidth}{!}{%
+  \pgfplotstabletypeset[col sep=comma,
+    empty cells with={--},
+    columns={experiment,windows,pin_ok,pinned,overlap_min,ctxsw_med,ctxsw_max,gpe_hit,cover_min,thp2_min,thp4_max,runfrac_min,lt95_pct},
+    columns/experiment/.style={column name=experiment, string type, string replace*={_}{\_}},
+    columns/windows/.style={column name=windows},
+    columns/pin_ok/.style={column name={pinned ok}},
+    columns/pinned/.style={column name={of}},
+    columns/overlap_min/.style={column name={overlap}, fixed, fixed zerofill, precision=3},
+    columns/ctxsw_med/.style={column name={ctxsw med}, fixed, precision=0},
+    columns/ctxsw_max/.style={column name={max}},
+    columns/gpe_hit/.style={column name={GPE}},
+    columns/cover_min/.style={column name={cover}, fixed, fixed zerofill, precision=2},
+    columns/thp2_min/.style={column name={2M huge}, fixed, fixed zerofill, precision=2},
+    columns/thp4_max/.style={column name={4K huge}, fixed, fixed zerofill, precision=2},
+    columns/runfrac_min/.style={column name={run frac}, fixed, fixed zerofill, precision=2},
+    columns/lt95_pct/.style={column name={$<$0.95 (\%)}, fixed, precision=0},
+    every head row/.style={before row=\toprule, after row=\midrule},
+    every last row/.style={after row=\bottomrule},
+  ]{data/sanity.csv}}}
+\end{table}

@@ -1,0 +1,191 @@
+% !TeX root = ../main.tex
+\section{Mechanism 1: SMT Co-Scheduling via CPU Affinity}\label{sec:smt}
+\rubric{Technical depth / Analysis and insight}{25+30}{Question, hypothesis, design, controlled variables,
+metrics, failure mode; results tied to ports, caches and counters.}
+
+\paragraph{Question.} When two threads share one physical core (pinned to SMT siblings, CPUs 2 and 12)
+instead of running on two cores (CPUs 2 and 3), how much does each slow down, and how does that depend
+on what the threads do?
+\begin{hypothesis}
+  A Skylake-class core issues up to two 256-bit FMAs per cycle (ports 0 and 1) with a latency of four cycles,
+  and the two hardware threads share the ports, the L1d (\qty{32}{\kibi\byte}) and L2 (\qty{256}{\kibi\byte}),
+  while each thread gets half of the statically partitioned buffers \cite{intel_opt,tullsen1995smt}. Hence:
+  \begin{enumerate}[nosep]
+    \item \code{fma_dep} (one FMA every 4 cycles) uses $1/8$ of the FMA throughput: two of them co-run for free
+          (slowdown $\approx1.0$).
+    \item \code{fma_indep} saturates both ports alone (0.5 cycles/FMA): with a sibling doing the same, each gets
+          half, \textbf{slowdown $\approx2.0$}; with a \code{fma_dep} sibling it loses only $1/8$ of the ports
+          ($\approx1.07$).
+    \item An L1-resident chase is latency-bound (4--5 cycles/hop) and two of them fit the L1 together
+          ($2\times\qty{16}{\kibi\byte}$): near-free.
+    \item A \qty{192}{\kibi\byte} chase fits the L2 alone, but two of them (\qty{384}{\kibi\byte}) do not: most hops
+          go from an L2 hit ($\approx$14 cycles) to an L3 hit ($\approx$45--60 cycles), a \textbf{slowdown of
+          3--4$\times$} on the sibling and none on another core. A streaming sibling should evict it even
+          faster.
+    \item A DRAM-bound chase has one miss outstanding and leaves the core idle $\approx$\qty{95}{\percent} of the
+          time, so SMT hides it: slowdown $\approx1.0$ with any sibling, except a little from shared
+          memory-controller queues.
+    \item On another physical core only the L3, the ring and DRAM are shared: slowdowns $\approx1.0$ except for
+          DRAM-heavy pairs.
+  \end{enumerate}
+  Expected failure mode: time-based slowdowns confounded by the clock (turbo depends on the number of active
+  cores), so cycle-based slowdowns are reported next to them.
+\end{hypothesis}
+
+\begin{knobs}
+  Design     & \code{smt_pairs}: six primary kernels (\code{fma_dep}, \code{fma_indep}, chase in
+               \qty{16}{\kibi\byte} / \qty{192}{\kibi\byte} / \qty{512}{\mebi\byte}, \code{stream} over
+               \qty{512}{\mebi\byte}) $\times$ the same six as co-runner $\times$ \{sibling, other core\}, plus
+               alone; \code{smt_sweep}: chase \qty{16}{\kibi\byte}--\qty{256}{\mebi\byte} with a co-runner chasing
+               its own buffer of the same size \\
+  Controlled & pinned CPUs (verified), \qty{2}{\mebi\byte} pages for every buffer (so the TLB does not
+               confound cache effects), same binary and buffers for all placements, interleaved repetitions,
+               burst-synchronised windows \\
+  Metrics    & time per op while running (\code{nsr}), slowdown vs.\ alone in the same repetition, core
+               cycles per op, L1/L2 load misses per op, true clock (cycles/ref-cycles) \\
+  Script     & \code{run.sh smt_pairs}, \code{run.sh smt_sweep} \\
+\end{knobs}
+
+\begin{table}[tbp]
+  \centering\small
+  \caption{Slowdown of the primary (rows) when the co-runner (columns) runs on its \textbf{SMT sibling}: median
+  over 7 repetitions of time per op while running, relative to alone in the same repetition. Last column: the
+  largest slowdown with the co-runner on \textbf{another physical core}. Data: \code{smt_matrix_sib.csv},
+  \code{smt_pairs.csv}.}\label{tab:smt-matrix}
+  \IfDataExists{smt_matrix_sib}{\resizebox{\linewidth}{!}{%
+  \pgfplotstabletypeset[col sep=comma,
+    columns={plabel,alone_ns,c0,c1,c2,c3,c4,c5,other_max},
+    columns/plabel/.style={column name={primary $\downarrow$ / co-runner $\rightarrow$}, string type, column type=l},
+    columns/alone_ns/.style={column name={alone ns/op}, fixed, precision=2, column type=r},
+    columns/c0/.style={column name={\code{fma_dep}}, fixed, fixed zerofill, precision=2},
+    columns/c1/.style={column name={\code{fma_indep}}, fixed, fixed zerofill, precision=2},
+    columns/c2/.style={column name={chase 16K}, fixed, fixed zerofill, precision=2},
+    columns/c3/.style={column name={chase 192K}, fixed, fixed zerofill, precision=2},
+    columns/c4/.style={column name={chase 512M}, fixed, fixed zerofill, precision=2},
+    columns/c5/.style={column name={stream 512M}, fixed, fixed zerofill, precision=2},
+    columns/other_max/.style={column name={other: max}, fixed, fixed zerofill, precision=2},
+    every head row/.style={before row=\toprule, after row=\midrule},
+    every last row/.style={after row=\bottomrule},
+  ]{data/smt_matrix_sib.csv}}}
+\end{table}
+
+\begin{figure}[tbp]
+  \centering
+  \IfDataExists{smt_diag}{%
+  \begin{tikzpicture}
+    \begin{axis}[acs, height=0.42\linewidth, ybar, bar width=9pt, ymin=0.8,
+                 xtick={0,...,5}, xticklabels={fma\_dep,fma\_indep,chase 16K,chase 192K,chase 512M,stream 512M},
+                 x tick label style={font=\footnotesize},
+                 ylabel={Slowdown vs.\ alone}, legend pos=north west, enlarge x limits=0.1,
+                 nodes near coords, nodes near coords style={font=\tiny, /pgf/number format/fixed, /pgf/number format/precision=2}]
+      \addplot+[iqr bars] table[x=idx, y=sib_rslow_median,
+         y error plus expr={\thisrow{sib_rslow_q75}-\thisrow{sib_rslow_median}},
+         y error minus expr={\thisrow{sib_rslow_median}-\thisrow{sib_rslow_q25}}] {data/smt_diag.csv};
+      \addlegendentry{SMT sibling (CPU 12)}
+      \addplot+[iqr bars] table[x=idx, y=other_rslow_median,
+         y error plus expr={\thisrow{other_rslow_q75}-\thisrow{other_rslow_median}},
+         y error minus expr={\thisrow{other_rslow_median}-\thisrow{other_rslow_q25}}] {data/smt_diag.csv};
+      \addlegendentry{other core (CPU 3)}
+    \end{axis}
+  \end{tikzpicture}}
+  \caption{Homogeneous pairs (both threads run the same kernel on their own data): slowdown of the primary
+  with the twin on the SMT sibling vs.\ on another physical core. Median and IQR over 7 repetitions.
+  Data: \code{smt_diag.csv}.}\label{fig:smt-pairs}
+\end{figure}
+
+\begin{figure}[tbp]
+  \centering
+  \IfDataExists{smt_sweep}{%
+  \begin{tikzpicture}
+    \begin{groupplot}[group style={group size=2 by 1, horizontal sep=1.6cm}, acs, width=0.5\linewidth,
+                      height=0.42\linewidth, xmode=log, log basis x=2, xlabel={Chase footprint per thread},
+                      xtick={16,64,256,1024,4096,16384,65536,262144}, xticklabels={16K,64K,256K,1M,4M,16M,64M,256M},
+                      x tick label style={font=\scriptsize}]
+      \nextgroupplot[ymode=log, log ticks with fixed point, ylabel={ns per hop (while running)}, legend pos=north west, legend style={font=\scriptsize}]
+        \addplot+[mark=*, iqr bars] table[x=kib, y=nsr_median, iqr of=nsr, only if={place}{alone}] {data/smt_sweep.csv};
+        \addlegendentry{alone}
+        \addplot+[mark=square*, iqr bars] table[x=kib, y=nsr_median, iqr of=nsr, only if={place}{sib}] {data/smt_sweep.csv};
+        \addlegendentry{twin on sibling}
+        \addplot+[mark=triangle*, iqr bars] table[x=kib, y=nsr_median, iqr of=nsr, only if={place}{other}] {data/smt_sweep.csv};
+        \addlegendentry{twin on other core}
+        \acsvline{32}{L1d}\acsvline{256}{L2}\acsvline{20480}{L3}
+      \nextgroupplot[ylabel={L2 load misses per hop}, ymin=0, legend pos=south east, legend style={font=\scriptsize}]
+        \addplot+[mark=*] table[x=kib, y=l2miss_median, only if={place}{alone}] {data/smt_sweep.csv};
+        \addplot+[mark=square*] table[x=kib, y=l2miss_median, only if={place}{sib}] {data/smt_sweep.csv};
+        \addplot+[mark=triangle*] table[x=kib, y=l2miss_median, only if={place}{other}] {data/smt_sweep.csv};
+        \acsvline{32}{L1d}\acsvline{256}{L2}\acsvline{20480}{L3}
+    \end{groupplot}
+  \end{tikzpicture}}
+  \caption{Pointer chase vs.\ footprint, alone and with a twin chase (own buffer of the same size) on the sibling
+  or on another core. Left: time per hop; right: \code{mem_load_retired.l2_miss} per hop. Data:
+  \code{smt_sweep.csv}.}\label{fig:smt-sweep}
+\end{figure}
+
+\subsection{Results}
+\Cref{tab:smt-matrix} is the full slowdown matrix on the sibling, \cref{fig:smt-pairs} the homogeneous pairs on
+both placements, and \cref{fig:smt-sweep} the chase footprint sweep. Every window passed its checks (pinned,
+co-runner overlap $=1$, no GPE event, $\le$\csvq{sanity}{experiment=smt_pairs}{ctxsw_max} context switches;
+\cref{tab:sanity}). The core clock while running was
+\csvq[2]{smt_pairs}{primary=fma_indep,co=none,place=alone}{coreghz_median}~GHz alone and within a few percent of
+that in every configuration, so cycle-based and time-based slowdowns agree (both are in \code{smt_pairs.csv}).
+
+\paragraph{Execution ports.} Two port-bound \code{fma_indep} threads on one core each run at
+\smtsl{fma_indep}{fma_indep}{sib}$\times$ their alone time (IPC \csvq[2]{smt_pairs}{primary=fma_indep,co=none,place=alone}{ipc_median}
+$\to$ \csvq[2]{smt_pairs}{primary=fma_indep,co=fma_indep,place=sib}{ipc_median}): the two FMA ports are split
+exactly in half, as predicted. On different cores the slowdown is \smtsl{fma_indep}{fma_indep}{other}. Two
+latency-bound \code{fma_dep} chains co-run for free (\smtsl{fma_dep}{fma_dep}{sib}; still
+\csvq[2]{smt_pairs}{primary=fma_dep,co=fma_dep,place=sib}{cyc_median} cycles per FMA, the 4-cycle FMA latency).
+The asymmetric pair refuted part of the hypothesis: a \code{fma_dep} sibling, which uses only one FMA slot in
+eight, slows \code{fma_indep} by \smtsl{fma_indep}{fma_dep}{sib}$\times$ instead of $\approx$1.07$\times$, while the
+dependent chain itself is not slowed at all (\smtsl{fma_dep}{fma_indep}{sib}). Section~\ref{sec:smt-ports} tests
+why with per-port dispatch counters.
+
+\paragraph{Cache capacity.} The \qty{192}{\kibi\byte} chase fits the L2 alone
+(\csvq[3]{smt_pairs}{primary=chase@192k,co=none,place=alone}{l2miss_median} L2 misses per hop,
+\csvq[1]{smt_pairs}{primary=chase@192k,co=none,place=alone}{cyc_median} cycles per hop). With its twin on the
+sibling the two working sets (\qty{384}{\kibi\byte}) no longer fit:
+\csvq[2]{smt_pairs}{primary=chase@192k,co=chase@192k,place=sib}{l2miss_median} L2 misses per hop,
+\csvq[1]{smt_pairs}{primary=chase@192k,co=chase@192k,place=sib}{cyc_median} cycles per hop (an L3 hit) and a
+slowdown of \smtsl{chase@192k}{chase@192k}{sib}$\times$, inside the predicted 3--4$\times$. A streaming sibling
+evicts it even more thoroughly (\smtsl{chase@192k}{stream@512m}{sib}$\times$). On another core the same pairs
+cost nothing (\smtsl{chase@192k}{chase@192k}{other}, \smtsl{chase@192k}{stream@512m}{other}): the L3 has room for both.
+\Cref{fig:smt-sweep} generalises this: every private cache level appears twice as early with a twin on the
+sibling, because the twin's working set occupies the other half. At \qty{32}{\kibi\byte} (fits the
+\qty{32}{\kibi\byte} L1d alone, two of them do not) the sibling slowdown is \swsl{32k}{sib}$\times$; from
+\qty{160}{\kibi\byte} ($2F>\qty{256}{\kibi\byte}$) the L2 cliff appears (\swsl{160k}{sib}$\times$, \swsl{224k}{sib}$\times$
+at \qty{224}{\kibi\byte}, with \csvq[2]{smt_sweep}{label=224k,place=sib}{l2miss_median} L2 misses per hop). Once a
+single thread misses the L2 anyway (\qty{1}{\mebi\byte} and up) the sibling costs little
+(\swsl{1m}{sib}$\times$). The twin on \emph{another core} shares only the L3 and tracks the alone curve until
+$2F$ exceeds the \qty{20}{\mebi\byte} L3: \swsl{8m}{other}$\times$ at \qty{8}{\mebi\byte} and \swsl{16m}{other}$\times$
+at \qty{16}{\mebi\byte}, where the alone chase still hits the L3 (\csvq[1]{smt_sweep}{label=16m,place=alone}{nsr_median}~ns)
+but the pair spills to DRAM (\csvq[1]{smt_sweep}{label=16m,place=other}{nsr_median}~ns). Beyond the L3 both
+placements cost nothing again (\swsl{256m}{sib}, \swsl{256m}{other}). Two L1-resident chases (\qty{16}{\kibi\byte}
+each, \qty{32}{\kibi\byte} together) just fit: \smtsl{chase@16k}{chase@16k}{sib}$\times$ with
+\csvq[3]{smt_pairs}{primary=chase@16k,co=chase@16k,place=sib}{l1miss_median} L1 misses per hop.
+
+\paragraph{Memory latency is hidden.} The DRAM chase (\csvq[1]{smt_pairs}{primary=chase@512m,co=none,place=alone}{nsr_median}~ns
+per hop) is unaffected by any sibling except a streaming one: \smtsl{chase@512m}{chase@512m}{sib}$\times$ with a
+second DRAM chase, \smtsl{chase@512m}{fma_indep}{sib}$\times$ with FMAs. One outstanding miss per thread leaves the
+core idle almost all the time, which is exactly the latency SMT was designed to hide \cite{tullsen1995smt}. The
+streaming co-runner costs \smtsl{chase@512m}{stream@512m}{sib}$\times$ on the sibling and
+\smtsl{chase@512m}{stream@512m}{other}$\times$ on another core: this is memory-controller queueing, not core
+sharing, since the placement hardly matters.
+
+\paragraph{Bandwidth: a partitioning cost.} The stream kernel is the one that pays for SMT even when the sibling
+does almost nothing: \smtsl{stream@512m}{fma_dep}{sib}$\times$ with a \code{fma_dep} sibling and
+\smtsl{stream@512m}{chase@16k}{sib}$\times$ with an L1 chase, neither of which uses memory. Its single-thread
+bandwidth depends on how many line misses it keeps in flight, and when SMT is active the core statically
+partitions the load buffer and reorder buffer between the threads \cite{intel_opt}, so the stream thread can
+track fewer misses. The \code{l1_miss} counter is consistent with fewer, longer-lived misses: it falls from
+\csvq[2]{smt_pairs}{primary=stream@512m,co=none,place=alone}{l1miss_median} to
+\csvq[2]{smt_pairs}{primary=stream@512m,co=fma_dep,place=sib}{l1miss_median} per line, because more loads find
+their line already in flight (a fill-buffer hit, which this event does not count). Two streams share DRAM
+bandwidth on any placement (\smtsl{stream@512m}{stream@512m}{other}$\times$ on two cores), and on one core they also
+share the partitioned buffers (\smtsl{stream@512m}{stream@512m}{sib}$\times$).
+
+\paragraph{Comparison with the hypothesis.} Confirmed: port halving for \code{fma_indep} pairs (2.0), free
+co-running of latency-bound chains (FMA and DRAM chase), L2 capacity interference of 3--4$\times$ only on the
+sibling, and placement-independent DRAM contention. Refuted: the \code{fma_dep}+\code{fma_indep} asymmetry
+(1.37 instead of 1.07; the port counters of \cref{sec:smt-ports} show that it is not port capacity), and we did not predict the $\approx$1.2$\times$ partitioning cost for the streaming
+kernel next to an idle-ish sibling. An unexplained small effect: an L1 chase runs
+\smtsl{chase@16k}{fma_indep}{sib}$\times$ (2\,\% \emph{faster}, in cycles too) next to an FMA sibling.

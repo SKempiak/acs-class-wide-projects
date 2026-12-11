@@ -1,0 +1,30 @@
+% !TeX root = ../main.tex
+\section{Prompts given to the AI agent}\label{app:prompts}
+This project was implemented, measured and drafted by a Claude Opus~5.5 sub-agent. The orchestrating
+Claude Code session dispatched it with the message below (from \code{04_prompts/track_a/README.md}) and
+the two prompt files that follow, reproduced verbatim. Follow-up prompts for this project, if any, are
+added to the same folder as \code{A1_02_*.md} and listed here.
+
+{\lstset{basicstyle=\ttfamily\scriptsize}%
+\paragraph{Dispatch message.}
+\begin{lstlisting}[breaklines]
+You are the sub-agent for Track A project A1. Your complete instructions are in two files;
+read both in full before doing anything else, and follow them:
+  /data/excalidev/repos/ACS-trackA/04_prompts/track_a/00_shared_brief.md
+  /data/excalidev/repos/ACS-trackA/04_prompts/track_a/A1_01_os_cpu_features.md
+Work autonomously until the definition of done in the brief is met, then reply with the final
+report described there.
+\end{lstlisting}
+
+\begin{multicols}{2}
+\paragraph{\code{00_shared_brief.md}.}
+\lstinputlisting[breaklines, basicstyle=\ttfamily\tiny, columns=fullflexible]{../../04_prompts/track_a/00_shared_brief.md}
+
+\paragraph{\code{A1_01_os_cpu_features.md}.}
+\lstinputlisting[breaklines, basicstyle=\ttfamily\tiny, columns=fullflexible]{../../04_prompts/track_a/A1_01_os_cpu_features.md}
+
+\IfFileExists{../../04_prompts/track_a/A1_02_followup.md}{%
+\paragraph{\code{A1_02_followup.md}.}
+\lstinputlisting[breaklines, basicstyle=\ttfamily\tiny, columns=fullflexible]{../../04_prompts/track_a/A1_02_followup.md}}{}
+\end{multicols}
+}

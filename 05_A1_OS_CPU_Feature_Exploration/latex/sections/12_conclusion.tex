@@ -1,0 +1,23 @@
+% !TeX root = ../main.tex
+\section{Conclusion}\label{sec:conclusion}
+\begin{itemize}[nosep, leftmargin=*]
+  \item \textbf{Placing a thread on the SMT sibling is a bottleneck question, not a yes/no question.} Port-bound
+        threads lose half their throughput (\smtsl{fma_indep}{fma_indep}{sib}$\times$), threads whose working sets
+        fit a private cache only alone can lose more than that (\smtsl{chase@192k}{chase@192k}{sib}$\times$ for two
+        L2-resident chases), and latency-bound threads co-run for free. Counters (IPC, L1/L2 misses per op) identify
+        the case reliably; a scheduler that pins threads should use them, and must pin to specific logical CPUs,
+        because unpinned ``pairs'' land on separate cores.
+  \item \textbf{Huge pages pay off as soon as the footprint leaves the L1 DTLB, and grow with the page-table
+        footprint.} From \tsp{chase}{1m}$\times$ at \qty{1}{\mebi\byte} to \tsp{chase}{4g}$\times$ at
+        \qty{4}{\gibi\byte} for a dependent chase; walk-cycle counters account for the whole gap. The price is paid
+        at allocation: \csvq[0]{fault_table}{label=1g,pages=2m}{p999_us}\,\textmu s first-touch stalls and up to
+        512$\times$ memory bloat for sparse access, which the system default (\code{always}) imposes silently.
+  \item \textbf{SMT and huge pages interact through the shared STLB and page walkers}: the sibling halves each
+        thread's TLB reach exactly as the CPUID geometry predicts, which hurts \qty{4}{\kibi\byte} pages far more than
+        \qty{2}{\mebi\byte} pages. Huge pages are therefore worth more on an SMT core
+        (\ib{2g}{alone}$\times\to$\ib{2g}{chase_same-sib}$\times$ at \qty{2}{\gibi\byte}).
+  \item \textbf{Measurement lesson:} on this machine wall-clock time was not a trustworthy measure of the work
+        done, because firmware stole time from all cores without the kernel noticing. Recording \code{ref-cycles}
+        next to \code{cycles} and wall time in every window turned an unexplained slowdown into a measurable
+        quantity.
+\end{itemize}

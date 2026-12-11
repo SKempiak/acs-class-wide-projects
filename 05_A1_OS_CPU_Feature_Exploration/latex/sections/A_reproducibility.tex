@@ -1,0 +1,45 @@
+% !TeX root = ../main.tex
+\section{Reproducibility}\label{app:repro}
+The code and raw data live in \code{code/} and the report in \code{latex/} of the project folder
+\code{05_A1_OS_CPU_Feature_Exploration/} in the repository \coderepo{} (branch \code{track-a}). Every figure, table and number in the text is read at
+compile time from the processed CSVs in \code{latex/data/} (synced from \code{code/data/processed/}).
+
+\begin{lstlisting}[language=bash]
+cd 05_A1_OS_CPU_Feature_Exploration/code
+make && taskset -c 0,10 make test           # build (-Wall -Wextra) + checks, see Section 3
+L=/tmp/claude-1000/s/135918132432/scratchpad/bench.lock   # shared lock on the test machine
+for e in smt_pairs smt_ports smt_sweep thp_sweep fault interaction pitfall; do
+  flock -w 3600 $L scripts/run.sh $e        # one experiment per lock acquisition
+done
+scripts/run.sh process                      # raw -> data/processed (Python 3 stdlib)
+../../00_common/code/scripts/sync_data.sh 05_A1_OS_CPU_Feature_Exploration
+cd ../.. && make a1                         # report (draft); final: see the root Makefile
+\end{lstlisting}
+Knobs (\code{REPS}, \code{REPS_TLB}, \code{MS}, \code{WARM_MS}, \code{CPU}, \code{SIB}, \code{OTHER}, \code{CPUSET},
+\code{SEED}) are documented in \code{scripts/run.sh} and \code{code/README.md}. Each raw run directory holds
+\code{raw.csv} (one row per measured window), \code{env.txt} (environment, THP settings, topology, load average and
+top processes before and after) and \code{commands.txt} (the exact \code{a1bench}/\code{faultbench} command lines).
+Superseded runs (\cref{sec:ai-use}) are kept under \code{data/raw/superseded/}. The \code{smt_ports} follow-up was run
+after the main batch with the binary rebuilt to include the port event sets; the code of all other kernels and
+event sets was unchanged.
+
+\begin{table}[h]
+  \centering\small
+  \caption{Raw data behind each figure and table (paths under \code{code/data/raw/}).}\label{tab:raw-data}
+  \begin{tabularx}{\linewidth}{@{}lX@{}}
+    \toprule
+    Figure / table & Raw run directory \\
+    \midrule
+    \Cref{tab:smt-matrix}, \cref{fig:smt-pairs}, \cref{tab:counters} (SMT rows) & \rawrun{smt_pairs} \\
+    \Cref{tab:ports} & \rawrun{smt_ports} \\
+    \Cref{fig:smt-sweep} & \rawrun{smt_sweep} \\
+    \Cref{fig:thp,fig:thp-counters}, \cref{tab:thp}, \cref{tab:counters} (THP rows) & \rawrun{thp_sweep} \\
+    \Cref{tab:fault} & \rawrun{fault} \\
+    \Cref{fig:interaction}, \cref{tab:interaction} & \rawrun{interaction} \\
+    \Cref{tab:pitfall-pages,tab:pitfall-unpinned,tab:pitfall-gpe} & \rawrun{pitfall} \\
+    \Cref{tab:sanity} & all of the above \\
+    Stolen-time evidence (\cref{sec:pitfall}) & \code{superseded/smt_pairs_20261210-194315}, \code{superseded/smt_pairs_20261210-195002} \\
+    \Cref{sec:validation} pass counts & \code{validate/}\csvget\aoV{validate}{item=file}{pass}\texttt{\aoV} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}

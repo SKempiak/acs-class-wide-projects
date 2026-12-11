@@ -1,0 +1,24 @@
+% !TeX root = ../main.tex
+\begin{abstract}
+\noindent We study two OS/CPU mechanisms and their interaction on a 10-core Intel i9-10900F with SMT on and no
+root access, using pinned C micro-kernels with in-window \code{perf_event_open} counters.
+\textbf{SMT co-scheduling:} the cost of putting a second thread on the sibling instead of another core depends on
+the bottleneck: two port-bound FMA threads each slow down \smtsl{fma_indep}{fma_indep}{sib}$\times$ (IPC
+\csvq[2]{smt_pairs}{primary=fma_indep,co=none,place=alone}{ipc_median}$\to$\csvq[2]{smt_pairs}{primary=fma_indep,co=fma_indep,place=sib}{ipc_median}),
+two L2-resident pointer chases \smtsl{chase@192k}{chase@192k}{sib}$\times$ (L2 misses per hop
+\csvq[3]{smt_pairs}{primary=chase@192k,co=none,place=alone}{l2miss_median}$\to$\csvq[2]{smt_pairs}{primary=chase@192k,co=chase@192k,place=sib}{l2miss_median},
+less combined throughput than time-slicing), while latency-bound FMA chains and DRAM chases share a core for free.
+\textbf{Transparent huge pages:} page-walk counters reproduce the TLB reaches from CPUID; \qty{2}{\mebi\byte} pages
+speed up a random chase \tsp{chase}{1m}$\times$ at \qty{1}{\mebi\byte}, \tsp{chase}{1g}$\times$ at
+\qty{1}{\gibi\byte} and \tsp{chase}{4g}$\times$ at \qty{4}{\gibi\byte}, and beyond \qty{64}{\mebi\byte} the chase's saved cycles equal its saved
+page-walk cycles; they make dense first touch 5$\times$ cheaper but cost
+\csvq[0]{fault_table}{label=1g,pages=2m}{p999_us}\,\textmu s stalls and a \csvq[0]{fault_table}{label=4g,pages=2m}{sparse_bloat}$\times$
+memory bloat for sparse touches. \textbf{Interaction:} the two siblings share the STLB, so a TLB-hungry sibling
+makes a huge-page chase walk on \csvq[2]{interaction}{label=2g,pages=2m,cond=chase_same-sib}{walks_median} of its
+hops at \qty{2}{\gibi\byte} (exactly the geometric prediction), but those walks are cheap, whereas the
+\qty{4}{\kibi\byte} chase's walk cycles nearly double; the huge-page benefit therefore grows from
+\csvq[2]{interaction_benefit}{label=2g,cond=alone}{benefit}$\times$ to
+\csvq[2]{interaction_benefit}{label=2g,cond=chase_same-sib}{benefit}$\times$ under SMT. A firmware event storm
+stole up to half of some measurement windows invisibly to the OS; we account for it with
+\code{ref-cycles} and cycle counts (our attempt to avoid it by timing failed), and show it, unpinned ``SMT'' pairs and silently huge ``4K'' pages as three measured pitfalls.
+\end{abstract}

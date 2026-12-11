@@ -1,0 +1,18 @@
+=== smt_pairs 19:52:11 waiting for lock
+[smt_pairs] -> /data/excalidev/repos/ACS-trackA/05_A1_OS_CPU_Feature_Exploration/code/data/raw/smt_pairs/20261210-195513
+=== smt_pairs done 20:04:20 rc=0
+=== smt_sweep 20:04:20 waiting for lock
+[smt_sweep] -> /data/excalidev/repos/ACS-trackA/05_A1_OS_CPU_Feature_Exploration/code/data/raw/smt_sweep/20261210-201302
+=== smt_sweep done 20:19:20 rc=0
+=== thp_sweep 20:19:20 waiting for lock
+[thp_sweep] -> /data/excalidev/repos/ACS-trackA/05_A1_OS_CPU_Feature_Exploration/code/data/raw/thp_sweep/20261210-202529
+=== thp_sweep done 20:34:14 rc=0
+=== fault 20:34:14 waiting for lock
+[fault] -> /data/excalidev/repos/ACS-trackA/05_A1_OS_CPU_Feature_Exploration/code/data/raw/fault/20261210-203955
+=== fault done 20:40:12 rc=0
+=== interaction 20:40:12 waiting for lock
+[interaction] -> /data/excalidev/repos/ACS-trackA/05_A1_OS_CPU_Feature_Exploration/code/data/raw/interaction/20261210-204240
+=== interaction done 20:53:01 rc=0
+=== pitfall 20:53:01 waiting for lock
+[pitfall] -> /data/excalidev/repos/ACS-trackA/05_A1_OS_CPU_Feature_Exploration/code/data/raw/pitfall/20261210-205725
+=== pitfall done 21:00:55 rc=0

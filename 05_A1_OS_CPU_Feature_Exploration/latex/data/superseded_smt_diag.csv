@@ -1,0 +1,7 @@
+idx,primary,plabel,sib_rslow_median,sib_rslow_q25,sib_rslow_q75,sib_cslow_median,sib_cslow_q25,sib_cslow_q75,other_rslow_median,other_rslow_q25,other_rslow_q75,other_cslow_median,other_cslow_q25,other_cslow_q75,sib_l2miss,other_l2miss,sib_coreghz,other_coreghz,alone_l2miss,alone_nsr,alone_cyc,alone_coreghz
+0,fma_dep,fma\_dep,nan,nan,nan,1.00123,1.00068,1.00182,nan,nan,nan,1.00015,1.00004,1.00112,2.81933e-06,2.13238e-07,nan,nan,1.98166e-07,nan,4.00529,nan
+1,fma_indep,fma\_indep,nan,nan,nan,1.9896,1.98916,1.99032,nan,nan,nan,0.99999,0.999614,1.00012,1.10835e-07,3.1288e-08,nan,nan,5.19543e-08,nan,0.503219,nan
+2,chase@16k,chase 16K,nan,nan,nan,1.05146,1.05043,1.05169,nan,nan,nan,0.999317,0.999028,1.00271,6.33984e-05,7.3448e-06,nan,nan,8.59825e-06,nan,4.14186,nan
+3,chase@192k,chase 192K,nan,nan,nan,3.59326,3.46761,3.67422,nan,nan,nan,1.00021,0.99572,1.00317,0.943217,0.000990497,nan,nan,0.000796457,nan,12.2232,nan
+4,chase@512m,chase 512M,nan,nan,nan,0.98841,0.984543,0.993612,nan,nan,nan,0.974161,0.962153,0.994656,1.0012,1.00169,nan,nan,1.00169,nan,352.127,nan
+5,stream@512m,stream 512M,nan,nan,nan,1.77687,1.75085,1.84642,nan,nan,nan,1.39265,1.35137,1.46719,0.668023,0.77525,nan,nan,0.8705,nan,13.7859,nan

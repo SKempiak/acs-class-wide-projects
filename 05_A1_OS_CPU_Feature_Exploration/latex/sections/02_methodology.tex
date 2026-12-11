@@ -1,0 +1,72 @@
+% !TeX root = ../main.tex
+\section{Methodology}\label{sec:method}
+\rubric{Experimental rigor}{25}{Controlled, reproducible measurements and documented environment
+(with \cref{sec:validation} and \cref{app:repro}).}
+
+\newcommand{\acspinning}{primary thread on CPU~2; co-runner on CPU~12 (its SMT sibling) or CPU~3 (another
+physical core); every process under \code{taskset -c 1-9,11-19}; placement verified with
+\code{sched_getcpu()} at the start and end of every window}
+\newcommand{\acsenvextra}{%
+  TLBs (CPUID leaf 2) & L1 DTLB: 64 entries \qty{4}{\kibi\byte} (4-way), 32 entries \qty{2}{\mebi\byte}
+  (4-way); shared STLB: 1536 entries for \qty{4}{\kibi\byte} \emph{and} \qty{2}{\mebi\byte} pages, 6-way
+  (descriptors \code{0x03}, \code{0x63}, \code{0xC3} \cite{intel_sdm}). Reach: \qty{256}{\kibi\byte} /
+  \qty{64}{\mebi\byte} (L1) and \qty{6}{\mebi\byte} / \qty{3}{\gibi\byte} (STLB) \\
+  THP & \code{enabled=always}, \code{defrag=madvise}, \code{nr_hugepages=0} (hugetlbfs unavailable
+  without root) \\
+}
+\input{../../00_common/latex/environment_table}
+
+\subsection{Harness}
+One program, \code{a1bench}, implements both mechanisms and the interaction. A \emph{primary} thread runs one
+kernel on CPU~2; an optional \emph{co-runner} runs a kernel on the SMT sibling (CPU~12, \emph{sib}) or on
+another physical core (CPU~3, \emph{other}); \emph{alone} has no co-runner. Both threads pass a start
+barrier, warm up together for \qty{50}{\milli\second} and measure over one common
+\qty{200}{\milli\second} window. Each thread keeps running until \emph{every} thread has closed its window, so
+a co-runner can never finish early; the fraction of the primary's window during which the co-runner was
+active is recorded per row (\code{overlap}). Configurations are interleaved: each repetition runs every
+configuration once, in reversed order on odd repetitions, so slow drift spreads over all of them.
+
+\begin{knobs}
+  Kernels & \code{fma_dep}: one dependent chain of 256-bit FMAs (latency-bound); \code{fma_indep}: 12
+            independent chains (bound by the two FMA ports); \code{chase}: dependent pointer chase, one node per
+            \qty{64}{\byte} line in random single-cycle (Sattolo) order; \code{gather}: independent random line
+            loads from four interleaved xorshift streams; \code{stream}: sequential read of whole lines \\
+  Unit of work & one FMA instruction, one hop, one random load or one line; metric: ns per op and core cycles
+            per op; slowdown $=t_\text{co-run}/t_\text{alone}$, computed per repetition \\
+  Pages   & every buffer is a \qty{2}{\mebi\byte}-aligned \code{mmap}; \code{madvise(MADV_HUGEPAGE)} or
+            \code{MADV_NOHUGEPAGE} \emph{before first touch}; the 4~KiB and 2~MiB buffers of one process share
+            the same permutation, so page size is the only difference; \code{AnonHugePages} of the buffer's VMA
+            (\code{/proc/self/smaps}) recorded in every row \\
+  Counters & one \code{perf_event_open} group of four user-space events per thread, read around the window:
+            \code{cache} = cycles, instructions, \code{mem_load_retired.l1_miss}, \code{.l2_miss};
+            \code{tlb} = cycles, instructions, \code{dtlb_load_misses.walk_active}, \code{.walk_completed};
+            \code{stlb} = cycles, \code{mem_inst_retired.all_loads}, \code{dtlb_load_misses.stlb_hit},
+            \code{.walk_completed}; \code{ports} (follow-up only) = cycles, instructions,
+            \code{uops_dispatched_port.port_0}, \code{.port_1}; plus a separate \code{ref-cycles} counter. Never
+            multiplexed (time\_running/time\_enabled $=1$ in every row) \\
+  Repetitions & 7 per point (5 for \code{thp_sweep} and \code{interaction}, each with two counter sets, so
+            10 windows); median with IQR bars \\
+  Build   & \code{gcc -std=gnu11 -O2 -march=native}; \sysGCC \\
+\end{knobs}
+
+\subsection{Frequency, stolen time and the shared machine}\label{sec:stolen}
+Without root, the governor stays \code{powersave} with turbo on, so the clock varies with the number of active
+cores and the power budget. Our first timed run exposed a larger problem: in random windows the apparent
+frequency ($\text{cycles:u}/t$) fell from \qty{4.8}{} to \qty{2.6}{\giga\hertz} with unchanged cycles per op, no
+context switches, and the same value on two different cores. The machine has an ACPI event storm (GPE~\code{0x42}:
+bursts of 100--140 events about once per second) during which firmware takes time from every core without the
+kernel noticing (\cref{sec:pitfall}). We cannot mask it. (1) Every window starts right after a burst ends (the harness polls
+\code{/sys/firmware/acpi/interrupts/gpe42}; no synchronised window contains a GPE event). The final pitfall run showed
+that this did \emph{not} avoid the stolen time, which follows the burst, but moved more windows into it
+(\cref{sec:pitfall}); it was applied to every configuration alike, so it adds variance, not bias, and the
+following two measures are what make the results valid. (2) A separate \code{ref-cycles:u} counter, which ticks at the TSC rate only while
+the thread runs user code, gives the \emph{run fraction} $\rho=\text{ref}/(t\cdot f_\text{TSC})$ and the true
+clock $\text{cycles}/\text{ref}\cdot f_\text{TSC}$ of every window; (3) slowdowns use the time per op
+\emph{while running}, $t\rho$, computed per repetition against the alone run of the same repetition, and
+cycles per op are reported next to them. Raw wall-clock time per op stays in every CSV.
+
+Four agents shared the machine. Their builds and tests ran on CPUs~0/10; every timed run here held an
+exclusive lock, so no two measurement runs overlapped, and never used CPUs~0/10. Background activity
+(another agent's development work, a remote-desktop process at up to \qty{16}{\percent} of one CPU, the ACPI
+kernel worker) remains a residual noise source; each raw run records the load average and a \code{ps}
+snapshot before and after.

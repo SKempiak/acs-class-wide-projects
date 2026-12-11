@@ -1,0 +1,1 @@
+taskset -c 1-9,11-19 /data/excalidev/repos/ACS-trackA/05_A1_OS_CPU_Feature_Exploration/code/build/faultbench --cpu 2 --bytes 64m,256m,1g,4g --pages 4k,2m,default --modes dense,sparse --stride 2m --reps 7 --header

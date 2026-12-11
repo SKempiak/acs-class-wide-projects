@@ -1,0 +1,44 @@
+% Project A1 — Advanced OS and CPU Feature Exploration (Track A)
+% Build: `latexmk` in this directory, or `make a1` from the repository root.
+\documentclass[11pt]{article}
+\input{../../00_common/latex/preamble}
+\input{../../00_common/latex/macros}
+\input{../../00_common/latex/system_info_tracka}
+\usepackage{multicol}
+\input{local_macros}
+\addbibresource{local.bib}
+\renewcommand{\topfraction}{0.9}\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.07}\renewcommand{\floatpagefraction}{0.8}
+\setcounter{topnumber}{3}\setcounter{bottomnumber}{2}\setcounter{totalnumber}{4}
+
+\title{Project A1: Advanced OS and CPU Feature Exploration\\[2pt]\large SMT co-scheduling, transparent huge pages, and how they interact}
+\author{\acsauthor\\[2pt]\small\acscourse\\\small\href{mailto:\acsemail}{\acsemail}}
+\date{December 11, 2026}
+
+\begin{document}
+\maketitle
+
+\input{sections/00_abstract}
+
+\ifacsdraft\setcounter{tocdepth}{1}{\small\tableofcontents}\clearpage\fi
+
+\input{sections/01_introduction}
+\input{sections/02_methodology}
+\input{sections/03_validation}
+\input{sections/04_smt}
+\input{sections/05_thp}
+\input{sections/06_interaction}
+\input{sections/07_counters}
+\input{sections/08_pitfall}
+\input{sections/09_negative}
+\input{sections/10_limitations}
+\input{sections/11_ai_use}
+\input{sections/12_conclusion}
+
+\printbibliography
+
+\appendix
+\input{sections/A_reproducibility}
+\input{sections/B_prompts}
+
+\end{document}

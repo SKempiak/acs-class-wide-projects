@@ -1,0 +1,12 @@
+# latexmk settings for this report: run `latexmk` here, or `make` from the repo root.
+$pdf_mode = 1;        # pdflatex
+$out_dir = 'build';   # keep auxiliary files out of the source tree
+$bibtex_use = 2;      # run biber when the bibliography changes
+
+# local.bib (this directory) and the shared references.bib are both on BIBINPUTS.
+# The bibliography lives in ../../00_common/latex; biblatex refers to it by bare name
+# (references.bib). pdflatex runs from this dir while bibtex runs from build/,
+# so point BIBINPUTS at an absolute path both can resolve. Trailing ':' keeps
+# kpathsea's default search path (which includes the current dir for main-blx.bib).
+use Cwd 'abs_path';
+$ENV{'BIBINPUTS'} = abs_path('../../00_common/latex') . ':' . abs_path('.') . ':';

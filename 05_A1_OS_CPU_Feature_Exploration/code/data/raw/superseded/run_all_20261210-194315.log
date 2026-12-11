@@ -1,0 +1,5 @@
+=== smt_pairs 19:43:15 waiting for lock
+[smt_pairs] -> /data/excalidev/repos/ACS-trackA/05_A1_OS_CPU_Feature_Exploration/code/data/raw/smt_pairs/20261210-194315
+=== smt_pairs done 19:45:45 rc=0
+=== smt_sweep 19:45:45 waiting for lock
+[smt_sweep] -> /data/excalidev/repos/ACS-trackA/05_A1_OS_CPU_Feature_Exploration/code/data/raw/smt_sweep/20261210-194545

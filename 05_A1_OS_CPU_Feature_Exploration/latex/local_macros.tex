@@ -1,0 +1,72 @@
+%% Project-A1-only helpers (adapted from 03_SSD_Performance_Profiling/latex/ssd_macros.tex):
+%% numbers quoted in the text are read from the processed CSVs in data/ at compile time, so
+%% the text updates when the experiments are re-run and synced. Every helper degrades to \tbd
+%% (orange ??, and a warning in final mode) when its CSV or row is missing.
+
+% \aonum[prec]{value}: fixed-point; empty/NA/nan -> \tbd
+\newcommand{\aonum}[2][0]{%
+  \edef\aoV{#2}\def\aoNA{NA}\def\aoNaN{nan}%
+  \ifx\aoV\empty\tbd\else\ifx\aoV\aoNA\tbd\else\ifx\aoV\aoNaN\tbd\else
+    \pgfmathprintnumber[fixed,fixed zerofill,precision=#1,1000 sep={\,}]{\aoV}\fi\fi\fi}
+
+% \csvget\macro{file}{k1=v1,k2=v2,...}{column}: raw value from the first row of data/<file>.csv
+% whose key columns all match (string compare); \macro is empty when the file or row is missing.
+% \csvq[prec]{file}{k=v,...}{column} typesets it (or \tbd).
+\makeatletter
+\def\ao@split#1=#2\@nil{\edef\aoKk{#1}\edef\aoKv{#2}}
+\newcommand{\csvget}[4]{%
+  \def#1{}%
+  \IfFileExists{data/#2.csv}{%
+    \pgfplotstableread[col sep=comma]{data/#2.csv}\aoKV
+    \pgfplotstablegetrowsof{\aoKV}\pgfmathtruncatemacro\aoNr{\pgfplotsretval-1}%
+    \def\aoFound{}%
+    \pgfplotsforeachungrouped \aoI in {0,...,\aoNr}{%
+      \ifx\aoFound\empty
+        \def\aoMatch{1}%
+        \@for\aoPair:=#3\do{%
+          \expandafter\ao@split\aoPair\@nil
+          \pgfplotstablegetelem{\aoI}{\aoKk}\of\aoKV\let\aoCa\pgfplotsretval
+          \ifx\aoCa\aoKv\else\def\aoMatch{0}\fi}%
+        \if1\aoMatch\edef\aoFound{\aoI}\fi
+      \fi}%
+    \ifx\aoFound\empty\else
+      \pgfplotstablegetelem{\aoFound}{#4}\of\aoKV\let#1\pgfplotsretval
+    \fi}{}}
+\makeatother
+\newcommand{\csvq}[4][0]{\csvget\aoQ{#2}{#3}{#4}\aonum[#1]{\aoQ}}
+% \csviqr[prec]{file}{k=v,...}{metric}: "median [q25, q75]"
+\newcommand{\csviqr}[4][0]{\csvq[#1]{#2}{#3}{#4_median}\,{\scriptsize[\csvq[#1]{#2}{#3}{#4_q25},\,\csvq[#1]{#2}{#3}{#4_q75}]}}
+% \aoratio[prec]{\a}{\b}: a/b of two raw values (e.g. from \csvget); \tbd if either is empty
+\newcommand{\aoratio}[3][1]{%
+  \ifx#2\empty\tbd\else\ifx#3\empty\tbd\else
+    \begingroup\pgfkeys{/pgf/fpu=true,/pgf/fpu/output format=fixed}%
+    \pgfmathparse{#2/#3}\pgfmathprintnumber[fixed,fixed zerofill,precision=#1]{\pgfmathresult}\endgroup
+  \fi\fi}
+% \aodiff[prec]{\a}{\b}: a-b
+\newcommand{\aodiff}[3][1]{%
+  \ifx#2\empty\tbd\else\ifx#3\empty\tbd\else
+    \begingroup\pgfkeys{/pgf/fpu=true,/pgf/fpu/output format=fixed}%
+    \pgfmathparse{#2-#3}\pgfmathprintnumber[fixed,fixed zerofill,precision=#1]{\pgfmathresult}\endgroup
+  \fi\fi}
+% \aopct[prec]{\a}{\b}: 100*(a/b-1), the percentage change from b to a
+\newcommand{\aopct}[3][0]{%
+  \ifx#2\empty\tbd\else\ifx#3\empty\tbd\else
+    \begingroup\pgfkeys{/pgf/fpu=true,/pgf/fpu/output format=fixed}%
+    \pgfmathparse{100*(#2/#3-1)}\pgfmathprintnumber[fixed,fixed zerofill,precision=#1]{\pgfmathresult}\endgroup
+  \fi\fi}
+% \rawrun{experiment}: raw run directory (timestamp) used for an experiment, from data/runs.csv
+\newcommand{\rawrun}[1]{\csvget\aoR{runs}{experiment=#1}{run}\ifx\aoR\empty\tbd\else\code{#1/}\texttt{\aoR}\fi}
+
+% listings cannot read multi-byte UTF-8; map the characters that occur in the verbatim prompts.
+\lstset{literate=
+  {×}{{$\times$}}1 {–}{{--}}1 {—}{{---}}1 {…}{{\ldots}}1 {→}{{$\rightarrow$}}1
+  {≈}{{$\approx$}}1 {≤}{{$\le$}}1 {≥}{{$\ge$}}1}
+
+% Shorthands for numbers quoted from the processed CSVs (used across sections and in the abstract).
+\newcommand{\smtsl}[3]{\csvq[2]{smt_pairs}{primary=#1,co=#2,place=#3}{rslow_median}}
+\newcommand{\swsl}[2]{\csvq[2]{smt_sweep}{label=#1,place=#2}{rslow_median}}
+\newcommand{\iq}[5][2]{\csvq[#1]{interaction}{label=#2,pages=#3,cond=#4}{#5}}
+\newcommand{\ib}[2]{\csvq[2]{interaction_benefit}{label=#1,cond=#2}{benefit}}
+\newcommand{\cp}[4][2]{\csvq[#1]{smt_pairs}{primary=#2,co=#3,place=#4}}
+\newcommand{\thq}[4][2]{\csvq[#1]{thp_sweep}{kernel=#2,label=#3,pages=#4}}
+\newcommand{\tsp}[2]{\csvq[2]{thp_speedup}{kernel=#1,label=#2}{speedup_median}}

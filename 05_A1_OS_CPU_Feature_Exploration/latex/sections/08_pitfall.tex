@@ -1,0 +1,129 @@
+% !TeX root = ../main.tex
+\section{AI-Resilience Checkpoint: Three Plausible but Flawed Designs}\label{sec:pitfall}
+\rubric{AI-use/reproducibility, Analysis}{10+30}{A plausible but flawed benchmark, the measured evidence that it is
+wrong, and the correction.}
+
+Each flaw below is one a first implementation (ours, or a naive AI-written one) plausibly makes; for each we
+measured the flawed and the corrected design side by side (\code{run.sh pitfall}, run \rawrun{pitfall}).
+
+\subsection{``4~KiB pages'' that are actually huge pages}
+\emph{Flawed design:} compare \code{malloc}/\code{mmap} buffers ``without huge pages'' against
+\code{MADV_HUGEPAGE} buffers, or call \code{madvise(MADV_NOHUGEPAGE)} after initialising the buffer. With THP set
+to \code{always} the first gets huge pages anyway, and the second is too late: the page size is decided at the
+first fault, and \code{MADV_NOHUGEPAGE} does not split pages that already exist \cite{linux_thp}.
+\emph{Evidence} (\cref{tab:pitfall-pages}): the ``default'' and ``late'' buffers are
+entirely huge-page backed (fraction \csvq[2]{pitfall_pages}{label=1g,pages=default}{thp_frac} and
+\csvq[2]{pitfall_pages}{label=1g,pages=late}{thp_frac} at \qty{1}{\gibi\byte}), walk as rarely as the
+\qty{2}{\mebi\byte} buffer, and run as fast (\csvq[1]{pitfall_pages}{label=1g,pages=default}{nsr_median} and
+\csvq[1]{pitfall_pages}{label=1g,pages=late}{nsr_median} vs.\ \csvq[1]{pitfall_pages}{label=1g,pages=2m}{nsr_median}~ns
+per hop, against \csvq[1]{pitfall_pages}{label=1g,pages=4k}{nsr_median}~ns with real \qty{4}{\kibi\byte} pages); a
+comparison built on them would conclude that huge pages do not matter. \emph{Correction:} \code{MADV_NOHUGEPAGE}
+before first touch, and \code{AnonHugePages} of the buffer's own VMA checked in every row.
+
+\begin{table}[tbp]
+  \centering\small
+  \caption{Same chase, same permutation, four page policies (median of 7). ``default'' = no \code{madvise};
+  ``late'' = \code{MADV_NOHUGEPAGE} after first touch. Huge-page fraction from \code{AnonHugePages}. Data:
+  \code{pitfall_pages.csv}.}\label{tab:pitfall-pages}
+  \IfDataExists{pitfall_pages}{%
+  \pgfplotstabletypeset[col sep=comma,
+    columns={label,pages,thp_frac,nsr_median,walks_median,walkcyc_median},
+    columns/label/.style={column name=$F$, string type},
+    columns/pages/.style={column name=policy, string type},
+    columns/thp_frac/.style={column name={huge fraction}, fixed, fixed zerofill, precision=2},
+    columns/nsr_median/.style={column name={ns/hop}, fixed, fixed zerofill, precision=1},
+    columns/walks_median/.style={column name={walks/hop}, fixed, fixed zerofill, precision=3},
+    columns/walkcyc_median/.style={column name={walk cycles/hop}, fixed, fixed zerofill, precision=1},
+    every head row/.style={before row=\toprule, after row=\midrule},
+    every last row/.style={after row=\bottomrule},
+  ]{data/pitfall_pages.csv}}
+\end{table}
+
+\subsection{``SMT interference'' measured with unpinned threads}
+\emph{Flawed design:} start two threads and assume they share a core, or pin with \code{taskset} to a CPU
+\emph{set} and let the scheduler choose. Linux spreads runnable threads over idle physical cores first, so
+the ``co-run'' measures two separate cores. \emph{Evidence} (\cref{tab:pitfall-unpinned}): with unpinned
+threads, the two \code{fma_indep} threads shared a core in only
+\csvq[0]{pitfall_unpinned}{kernel=fma_indep,place=unpinned}{same_core_pct}\,\% of the windows and ran at
+\csvq[3]{pitfall_unpinned}{kernel=fma_indep,place=unpinned}{nsr_median}~ns per FMA, like the other-core placement
+(\csvq[3]{pitfall_unpinned}{kernel=fma_indep,place=other}{nsr_median}), not like the sibling placement
+(\csvq[3]{pitfall_unpinned}{kernel=fma_indep,place=sib}{nsr_median}); the SMT port contention of
+\cref{sec:smt} would be reported as absent. \emph{Correction:} pin each thread to one logical CPU taken from
+\code{thread_siblings_list}, and record \code{sched_getcpu()} at the start and end of every window.
+
+\begin{table}[tbp]
+  \centering\small
+  \caption{Pinned vs.\ unpinned pairs (median of 14 windows): share of windows in which the scheduler put the
+  two threads on one physical core, and time per op while running. Data: \code{pitfall_unpinned.csv}.}\label{tab:pitfall-unpinned}
+  \IfDataExists{pitfall_unpinned}{\resizebox{\linewidth}{!}{%
+  \pgfplotstabletypeset[col sep=comma,
+    columns={klabel,place,same_core_pct,nsr_median,cyc_median,cpu_pairs},
+    columns/klabel/.style={column name=pair, string type},
+    columns/place/.style={column name=placement, string type},
+    columns/same_core_pct/.style={column name={same core (\%)}, fixed, precision=0},
+    columns/nsr_median/.style={column name={ns/op}, fixed, fixed zerofill, precision=3},
+    columns/cyc_median/.style={column name={cycles/op}, fixed, fixed zerofill, precision=2},
+    columns/cpu_pairs/.style={column name={CPUs used (primary+co)}, string type},
+    every head row/.style={before row=\toprule, after row=\midrule},
+    every last row/.style={after row=\bottomrule},
+  ]{data/pitfall_unpinned.csv}}}
+\end{table}
+
+\subsection{Wall-clock time on a machine whose firmware steals time}
+\emph{Flawed design:} time each configuration with the wall clock and convert to ``effective GHz'' with
+\code{cycles}/time, assuming the thread owns the core while it is not descheduled. This is what our own first
+timed run did, and it produced plausible but wrong SMT slowdowns (e.g.\ two \code{fma_dep} chains on siblings
+\csvq[2]{superseded_smt_pairs}{primary=fma_dep,co=fma_dep,place=sib}{slow_median}$\times$ slower in time,
+\csvq[2]{superseded_smt_pairs}{primary=fma_dep,co=fma_dep,place=sib}{cslow_median}$\times$ in cycles; a DRAM
+chase next to a DRAM chase \csvq[2]{superseded_smt_pairs}{primary=chase@512m,co=chase@512m,place=sib}{slow_median}$\times$
+vs.\ \csvq[2]{superseded_smt_pairs}{primary=chase@512m,co=chase@512m,place=sib}{cslow_median}$\times$).
+\emph{Evidence:} a spinning thread's \code{ref-cycles} show that it ran user code for as little as
+\csvq[2]{stolen}{sync=1}{run_frac_min} of a window, while the kernel charged
+\csvq[3]{stolen}{sync=1}{utime_frac_median} of the wall time to it as user time and counted no extra
+interrupts, and the loss on CPU~2 and on CPU~3 was identical ($r=\csvq[2]{stolen}{sync=1}{corr}$,
+\cref{tab:pitfall-gpe}): the time is taken from all cores at once, invisibly to the OS, which points to
+firmware (SMM) activity tied to the ACPI event storm. \emph{Our first correction was itself flawed.} We started
+every window right after a GPE burst, assuming the stolen time coincides with the burst. The side-by-side
+measurement refutes this: windows starting \qty{30}{\milli\second} after a burst lost time in
+\csvq{stolen}{sync=1}{lt95} of \csvq{stolen}{sync=1}{n} cases (median run fraction
+\csvq[2]{stolen}{sync=1}{run_frac_median}), whereas the free-running windows, which in \code{stolenprobe}
+follow immediately afterwards, lost at most \csvq[1]{stolen}{sync=0}{stolen_max_pct}\,\% and contained no GPE
+event either. The stolen time therefore follows the burst by up to a few hundred milliseconds, and the
+synchronisation placed our windows into it; in the timed L1 chase the synchronised windows have the larger
+wall-time spread. The protection that does work is the second part of the correction: \code{ref-cycles:u}
+measures the share of each window the thread actually ran, slowdowns use time per op while running, and
+cycles per op, which are identical in both modes
+(\csvq[3]{pitfall_gpe}{tag=gpesync}{cyc_median} vs.\ \csvq[3]{pitfall_gpe}{tag=nosync}{cyc_median}), are
+reported next to them. Time while running is still \qty{2}{\percent} higher in the synchronised windows,
+because the core clock is also lower right after a burst
+(\csvq[2]{stolen}{sync=1}{core_ghz_median} vs.\ \csvq[2]{stolen}{sync=0}{core_ghz_median}~GHz). All configurations
+of an experiment were measured with the same synchronisation and interleaved, so the bias is common to
+numerator and denominator of every slowdown; it adds variance, which the IQRs show.
+
+\begin{table}[tbp]
+  \centering\small
+  \caption{Where the wall time goes: two spinning threads on CPUs 2 and 3, 30 windows with and 30 without
+  burst synchronisation (\code{stolenprobe}; a free-running window follows each synchronised one). run fraction = ref-cycles/(wall$\times$TSC); user-time fraction =
+  \code{getrusage} user time / wall. Lower part: the L1 chase timed with and without synchronisation
+  (30 windows each). Data: \code{stolen.csv}, \code{pitfall_gpe.csv}.}\label{tab:pitfall-gpe}
+  \IfDataExists{stolen}{%
+  \begin{tabular}{@{}lrr@{}}
+    \toprule
+     & synchronised & free-running \\
+    \midrule
+    run fraction, CPU 2 (median [IQR]) & \csviqr[3]{stolen}{sync=1}{run_frac} & \csviqr[3]{stolen}{sync=0}{run_frac} \\
+    run fraction, CPU 2 (minimum)      & \csvq[3]{stolen}{sync=1}{run_frac_min} & \csvq[3]{stolen}{sync=0}{run_frac_min} \\
+    windows with run fraction $<0.95$   & \csvq{stolen}{sync=1}{lt95}/\csvq{stolen}{sync=1}{n} & \csvq{stolen}{sync=0}{lt95}/\csvq{stolen}{sync=0}{n} \\
+    run fraction, CPU 3 (median)        & \csvq[3]{stolen}{sync=1}{run_frac2_median} & \csvq[3]{stolen}{sync=0}{run_frac2_median} \\
+    correlation CPU 2 vs.\ CPU 3        & \csvq[2]{stolen}{sync=1}{corr} & \csvq[2]{stolen}{sync=0}{corr} \\
+    user-time fraction (getrusage)      & \csvq[3]{stolen}{sync=1}{utime_frac_median} & \csvq[3]{stolen}{sync=0}{utime_frac_median} \\
+    core clock while running (GHz)      & \csvq[2]{stolen}{sync=1}{core_ghz_median} & \csvq[2]{stolen}{sync=0}{core_ghz_median} \\
+    windows with a GPE event            & \csvq{stolen}{sync=1}{gpe_hit} & \csvq{stolen}{sync=0}{gpe_hit} \\
+    \midrule
+    L1 chase: ns/hop, wall (median [IQR]) & \csviqr[3]{pitfall_gpe}{tag=gpesync}{ns} & \csviqr[3]{pitfall_gpe}{tag=nosync}{ns} \\
+    L1 chase: ns/hop, wall (max)          & \csvq[3]{pitfall_gpe}{tag=gpesync}{ns_max} & \csvq[3]{pitfall_gpe}{tag=nosync}{ns_max} \\
+    L1 chase: ns/hop while running        & \csviqr[3]{pitfall_gpe}{tag=gpesync}{nsr} & \csviqr[3]{pitfall_gpe}{tag=nosync}{nsr} \\
+    L1 chase: cycles/hop                  & \csviqr[3]{pitfall_gpe}{tag=gpesync}{cyc} & \csviqr[3]{pitfall_gpe}{tag=nosync}{cyc} \\
+    \bottomrule
+  \end{tabular}}
+\end{table}

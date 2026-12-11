@@ -1,0 +1,29 @@
+% !TeX root = ../main.tex
+\section{Introduction}\label{sec:intro}
+\rubric{Technical depth}{25}{Two mechanisms plus one interaction studied with meaningful scope
+(\cref{sec:smt,sec:thp,sec:interaction}).}
+
+The assignment asks for two OS/CPU mechanisms studied in depth and one interaction between them. On
+our test machine (an Intel i9-10900F, Comet Lake, with SMT enabled and no root access) we chose:
+\begin{enumerate}[nosep]
+  \item \textbf{SMT co-scheduling through CPU affinity} (scheduling/isolation $\times$ microarchitecture,
+        \cref{sec:smt}). Two hardware threads of one physical core share its execution ports, L1/L2 caches,
+        TLBs and page walkers. Pinning two threads to sibling logical CPUs instead of to two different cores
+        decides how much of that is shared. \emph{Question:} how much does sharing a core cost, and how does the
+        cost depend on the bottleneck of each thread?
+  \item \textbf{Transparent huge pages (THP) and the TLB} (memory management, \cref{sec:thp}). With
+        \qty{2}{\mebi\byte} pages each TLB entry covers 512$\times$ more memory. \emph{Question:} where along the
+        footprint axis do huge pages pay off, how much of the gain is page-walk time, and what do they cost at
+        allocation time?
+  \item \textbf{Interaction: SMT $\times$ TLB} (\cref{sec:interaction}). Sibling threads compete for the
+        same second-level TLB (STLB) and page-miss handlers. \emph{Question:} does a TLB-hungry sibling shrink
+        the benefit of huge pages, or do huge pages matter more under SMT because each thread sees only part of
+        the STLB?
+\end{enumerate}
+Every experiment states a hypothesis first, uses pinned threads with verified placement, verifies the
+page size it actually got, and reads user-space performance counters inside the measured window. The
+AI-resilience checkpoint (\cref{sec:pitfall}) shows three plausible but flawed designs we measured and
+corrected, and \cref{sec:negative} collects the cases where a mechanism does not help.
+The optional GPU extension was skipped: the machine has an RTX~3070 but no CUDA toolkit. Cgroup~v2
+(\code{cpu.max}) was available in the delegated user slice but was not studied, because the two mechanisms
+and their interaction filled the measurement budget.

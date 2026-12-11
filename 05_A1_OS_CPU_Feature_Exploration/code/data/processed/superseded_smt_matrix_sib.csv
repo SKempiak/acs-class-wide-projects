@@ -1,0 +1,7 @@
+idx,primary,plabel,alone_ns,alone_cyc,c0,c1,c2,c3,c4,c5,y0,y1,y2,y3,y4,y5,other_max
+0,fma_dep,fma\_dep,nan,4.00529,nan,nan,nan,nan,nan,nan,1.00123,0.999863,1.00059,1.00022,1.00046,1.00061,nan
+1,fma_indep,fma\_indep,nan,0.503219,nan,nan,nan,nan,nan,nan,1.35907,1.9896,1.00643,1.00616,1.00596,1.04648,nan
+2,chase@16k,chase 16K,nan,4.14186,nan,nan,nan,nan,nan,nan,0.977196,0.976451,1.05146,1.05871,1.00714,1.05346,nan
+3,chase@192k,chase 192K,nan,12.2232,nan,nan,nan,nan,nan,nan,0.995673,0.993408,1.02883,3.59326,1.02362,4.12918,nan
+4,chase@512m,chase 512M,nan,352.127,nan,nan,nan,nan,nan,nan,0.989567,1.00311,1.00006,1.01254,0.98841,1.09487,nan
+5,stream@512m,stream 512M,nan,13.7859,nan,nan,nan,nan,nan,nan,1.15566,1.14111,1.12151,1.17892,1.26664,1.77687,nan

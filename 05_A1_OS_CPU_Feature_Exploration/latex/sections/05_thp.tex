@@ -1,0 +1,223 @@
+% !TeX root = ../main.tex
+\section{Mechanism 2: Transparent Huge Pages and the TLB}\label{sec:thp}
+\rubric{Technical depth / Analysis and insight}{25+30}{Question, hypothesis, design, controlled variables,
+metrics, expected failure mode; walk counters; cost side.}
+
+\paragraph{Question.} For random accesses over a footprint from \qty{1}{\mebi\byte} to \qty{4}{\gibi\byte}, how
+much time do \qty{2}{\mebi\byte} pages save, is the saving explained by page-walk cycles, and what do huge pages
+cost when memory is first touched?
+\begin{hypothesis}
+  Every chase hop and every gather load touches a random line, hence a random page. With \qty{4}{\kibi\byte}
+  pages the L1 DTLB (64 entries) covers \qty{256}{\kibi\byte} and the STLB (1536 entries) \qty{6}{\mebi\byte}:
+  above \qty{6}{\mebi\byte} nearly every access should miss the STLB and walk the page table
+  ($\approx$1 walk per access). With \qty{2}{\mebi\byte} pages the L1 DTLB covers \qty{64}{\mebi\byte} and the
+  STLB \qty{3}{\gibi\byte}, so walks should stay near zero up to \qty{3}{\gibi\byte} and appear at \qty{4}{\gibi\byte}.
+  A walk on a small footprint hits the page-walk caches and L1/L2 ($\approx$20--30 cycles); once the
+  \qty{4}{\kibi\byte} page table itself (8~bytes per page, \qty{2}{\mebi\byte} of PTEs per \qty{1}{\gibi\byte})
+  outgrows the L2 and L3, each walk adds a cache or DRAM miss. Predictions for the dependent chase: equal
+  times up to \qty{256}{\kibi\byte}, a small gap (STLB hit, $\approx$9 cycles) up to \qty{6}{\mebi\byte},
+  then a gap growing to $\approx$\qty{30}{}--\qty{50}{\percent} of the $\approx$\qty{80}{\nano\second} DRAM latency at
+  gigabyte footprints (1.3--1.6$\times$). The gather overlaps independent misses, so it should
+  gain at least as much because walks also queue on the two page-miss handlers. Cost side: a
+  \qty{2}{\mebi\byte} fault zeroes 512$\times$ more memory at once, so first touch needs 512$\times$ fewer faults
+  but each takes $\approx$\qty{100}{\micro\second} instead of $\approx$\qty{1}{\micro\second}; touching one byte per
+  \qty{2}{\mebi\byte} makes 512$\times$ more memory resident (bloat).
+\end{hypothesis}
+
+\begin{knobs}
+  Design     & \code{thp_sweep}: \code{chase} (dependent, one miss at a time) and \code{gather} (independent random
+               loads) over 13 footprints \qty{1}{\mebi\byte}--\qty{4}{\gibi\byte}; per footprint one process builds a
+               \qty{4}{\kibi\byte} and a \qty{2}{\mebi\byte} buffer with the \emph{same} permutation and alternates
+               between them; \code{fault}: first touch of 64~MiB--4~GiB (one byte per \qty{4}{\kibi\byte}, every touch
+               timed with \code{rdtscp}) and a sparse touch (one byte per \qty{2}{\mebi\byte}) \\
+  Controlled & CPU~2, alone; same binary, permutation and page-table layout apart from the leaf level; page size
+               verified per buffer (\code{AnonHugePages}); burst-synchronised windows \\
+  Metrics    & time per access (while running); completed page walks and page-walk-active cycles
+               (\code{dtlb_load_misses.walk_completed}, \code{.walk_active}) and STLB hits per access; fault
+               count, first-touch time, per-touch latency tail, resident memory \\
+  Not available & hugetlbfs (\code{MAP_HUGETLB}) needs reserved pages (\code{nr_hugepages}=0, no root);
+               only THP is studied \\
+  Script     & \code{run.sh thp_sweep}, \code{run.sh fault} \\
+\end{knobs}
+
+\begin{figure}[tbp]
+  \centering
+  \IfDataExists{thp_sweep}{%
+  \begin{tikzpicture}
+    \begin{groupplot}[group style={group size=2 by 1, horizontal sep=1.5cm}, acs, width=0.5\linewidth,
+                      height=0.45\linewidth, xmode=log, log basis x=2, ymode=log, xlabel={Footprint},
+                      xtick={1,4,16,64,256,1024,4096}, xticklabels={1M,4M,16M,64M,256M,1G,4G}, log ticks with fixed point]
+      \nextgroupplot[ylabel={ns per access (while running)}, title={\small dependent chase}, legend pos=north west,
+                     legend style={font=\scriptsize}]
+        \addplot+[mark=*, iqr bars] table[x=mib, y=nsr_median, iqr of=nsr, only if={kernel}{chase}, only if={pages}{4k}] {data/thp_sweep.csv};
+        \addlegendentry{\qty{4}{\kibi\byte} pages}
+        \addplot+[mark=square*, iqr bars] table[x=mib, y=nsr_median, iqr of=nsr, only if={kernel}{chase}, only if={pages}{2m}] {data/thp_sweep.csv};
+        \addlegendentry{\qty{2}{\mebi\byte} pages}
+        \acsvline{6}{STLB 4K}\acsvline{20}{L3}\acsvline{3072}{STLB 2M}
+      \nextgroupplot[title={\small independent gather}]
+        \addplot+[mark=*, iqr bars] table[x=mib, y=nsr_median, iqr of=nsr, only if={kernel}{gather}, only if={pages}{4k}] {data/thp_sweep.csv};
+        \addplot+[mark=square*, iqr bars] table[x=mib, y=nsr_median, iqr of=nsr, only if={kernel}{gather}, only if={pages}{2m}] {data/thp_sweep.csv};
+        \acsvline{6}{STLB 4K}\acsvline{20}{L3}\acsvline{3072}{STLB 2M}
+    \end{groupplot}
+  \end{tikzpicture}}
+  \caption{Time per random access vs.\ footprint with \qty{4}{\kibi\byte} and \qty{2}{\mebi\byte} pages (median and IQR
+  of 10 windows). Dashed lines: STLB reach for each page size and the L3 size. Data: \code{thp_sweep.csv}.}\label{fig:thp}
+\end{figure}
+
+\begin{figure}[tbp]
+  \centering
+  \IfDataExists{thp_sweep}{%
+  \begin{tikzpicture}
+    \begin{groupplot}[group style={group size=2 by 1, horizontal sep=1.5cm}, acs, width=0.5\linewidth,
+                      height=0.45\linewidth, xmode=log, log basis x=2, xlabel={Footprint},
+                      xtick={1,4,16,64,256,1024,4096}, xticklabels={1M,4M,16M,64M,256M,1G,4G}]
+      \nextgroupplot[ylabel={per access}, title={\small chase: walks and STLB hits}, ymin=0,
+                     legend style={font=\scriptsize, at={(0.5,-0.3)}, anchor=north, legend columns=2}]
+        \addplot+[mark=*] table[x=mib, y=walks_median, only if={kernel}{chase}, only if={pages}{4k}] {data/thp_sweep.csv};
+        \addlegendentry{walks, 4K}
+        \addplot+[mark=square*] table[x=mib, y=walks_median, only if={kernel}{chase}, only if={pages}{2m}] {data/thp_sweep.csv};
+        \addlegendentry{walks, 2M}
+        \addplot+[mark=o, densely dashed] table[x=mib, y=stlbhit_median, only if={kernel}{chase}, only if={pages}{4k}] {data/thp_sweep.csv};
+        \addlegendentry{STLB hits, 4K}
+        \addplot+[mark=square, densely dashed] table[x=mib, y=stlbhit_median, only if={kernel}{chase}, only if={pages}{2m}] {data/thp_sweep.csv};
+        \addlegendentry{STLB hits, 2M}
+        \acsvline{6}{STLB 4K}\acsvline{3072}{STLB 2M}
+      \nextgroupplot[ylabel={page-walk-active cycles per access}, title={\small walk cycles}, ymode=log, ymin=0.1, ymax=400,
+                     legend style={font=\scriptsize, at={(0.5,-0.3)}, anchor=north, legend columns=2}]
+        \addplot+[mark=*] table[x=mib, y=walkcyc_median, only if={kernel}{chase}, only if={pages}{4k}] {data/thp_sweep.csv};
+        \addlegendentry{chase, 4K}
+        \addplot+[mark=square*] table[x=mib, y=walkcyc_median, only if={kernel}{chase}, only if={pages}{2m}] {data/thp_sweep.csv};
+        \addlegendentry{chase, 2M}
+        \addplot+[mark=triangle*] table[x=mib, y=walkcyc_median, only if={kernel}{gather}, only if={pages}{4k}] {data/thp_sweep.csv};
+        \addlegendentry{gather, 4K}
+        \addplot+[mark=diamond*] table[x=mib, y=walkcyc_median, only if={kernel}{gather}, only if={pages}{2m}] {data/thp_sweep.csv};
+        \addlegendentry{gather, 2M}
+        \acsvline{6}{STLB 4K}\acsvline{3072}{STLB 2M}
+    \end{groupplot}
+  \end{tikzpicture}}
+  \caption{TLB counters per access: completed page walks and STLB hits (left), and cycles with a page walk in
+  progress (\code{dtlb_load_misses.walk_active}, right; log scale, values below 0.1 cycle not shown). Data: \code{thp_sweep.csv}.}\label{fig:thp-counters}
+\end{figure}
+
+\begin{table}[tbp]
+  \centering\small
+  \caption{Huge-page speedup $t_{4\text{K}}/t_{2\text{M}}$ (median [IQR] of 10 paired windows), and for the chase the
+  cycle gap per hop $\Delta c = c_{4\text{K}}-c_{2\text{M}}$ against the gap in page-walk-active cycles $\Delta w$;
+  $\Delta w/\Delta c\approx1$ means page walks explain the whole gap. Data: \code{thp_wide.csv}.}\label{tab:thp}
+  \setlength{\tabcolsep}{4pt}%
+  \IfDataExists{thp_wide}{%
+  \pgfplotstabletypeset[col sep=comma,
+    columns={label,chase_median,gather_median,chase_4k_walks,chase_2m_walks,chase_4k_stlbhit,chase_dcyc,chase_dwalk,chase_explained,gather_explained},
+    columns/label/.style={column name=$F$, string type},
+    columns/chase_median/.style={column name={chase}, fixed, fixed zerofill, precision=2},
+    columns/gather_median/.style={column name={gather}, fixed, fixed zerofill, precision=2},
+    columns/chase_4k_walks/.style={column name={walks 4K}, fixed, fixed zerofill, precision=2},
+    columns/chase_2m_walks/.style={column name={walks 2M}, fixed, fixed zerofill, precision=2},
+    columns/chase_4k_stlbhit/.style={column name={STLB hit 4K}, fixed, fixed zerofill, precision=2},
+    columns/chase_dcyc/.style={column name={$\Delta c$}, fixed, precision=1},
+    columns/chase_dwalk/.style={column name={$\Delta w$}, fixed, precision=1},
+    columns/chase_explained/.style={column name={$\Delta w/\Delta c$}, fixed, fixed zerofill, precision=2},
+    columns/gather_explained/.style={column name={gather $\Delta w/\Delta c$}, fixed, fixed zerofill, precision=1},
+    every head row/.style={before row={\toprule & \multicolumn{2}{c}{speedup} & \multicolumn{3}{c}{chase, per hop} & \multicolumn{3}{c}{chase cycles} & \\ \cmidrule(lr){2-3}\cmidrule(lr){4-6}\cmidrule(lr){7-9}}, after row=\midrule},
+    every last row/.style={after row=\bottomrule},
+  ]{data/thp_wide.csv}}
+\end{table}
+
+\subsection{Results}
+Every \qty{2}{\mebi\byte} buffer was fully backed by huge pages and every \qty{4}{\kibi\byte} buffer had none
+(\cref{tab:sanity}). \Cref{fig:thp,fig:thp-counters} and \cref{tab:thp} show three regimes, each matching a TLB
+level from CPUID:
+\begin{enumerate}[nosep, leftmargin=*]
+  \item \textbf{STLB hits (\qty{1}{}--\qty{4}{\mebi\byte}).} With \qty{4}{\kibi\byte} pages, the footprint already exceeds the
+        64-entry L1 DTLB: \thq{chase}{1m}{4k}{stlbhit_median} STLB hits per hop at \qty{1}{\mebi\byte}, no walks.
+        Each costs about \csvq[1]{thp_wide}{label=1m}{chase_dcyc} cycles (the chase gap; walk cycles zero), so
+        huge pages already help by \tsp{chase}{1m}$\times$ for the chase and \tsp{gather}{1m}$\times$ for the gather.
+  \item \textbf{Walks begin past the STLB reach (\qty{6}{\mebi\byte}).} Walks per hop rise from
+        \thq{chase}{4m}{4k}{walks_median} at \qty{4}{\mebi\byte} to \thq{chase}{8m}{4k}{walks_median} at
+        \qty{8}{\mebi\byte} and \thq{chase}{64m}{4k}{walks_median} at \qty{64}{\mebi\byte}; they approach one walk per
+        access as $1-\qty{6}{\mebi\byte}/F$ predicts. With \qty{2}{\mebi\byte} pages there are no walks at all up to
+        \qty{2}{\gibi\byte}, and STLB hits appear only beyond the \qty{64}{\mebi\byte} L1-DTLB reach
+        (\thq{chase}{128m}{2m}{stlbhit_median} at \qty{128}{\mebi\byte}, \thq{chase}{256m}{2m}{stlbhit_median} at
+        \qty{256}{\mebi\byte}, i.e.\ $1-64/F$).
+  \item \textbf{Page tables outgrow the caches (\qty{64}{\mebi\byte}--\qty{4}{\gibi\byte}).} The cost of each
+        \qty{4}{\kibi\byte} walk grows from \thq[1]{chase}{64m}{4k}{walkcyc_median} to
+        \thq[1]{chase}{1g}{4k}{walkcyc_median} and \thq[1]{chase}{4g}{4k}{walkcyc_median} walk cycles per hop, because the
+        PTEs (\qty{2}{\mebi\byte} per GiB of data) first leave the L2, then compete with the data for the L3 and finally
+        miss to DRAM. The chase speedup grows accordingly: \tsp{chase}{256m}, \tsp{chase}{1g}, \tsp{chase}{2g} and
+        \tsp{chase}{4g} at \qty{256}{\mebi\byte}, \qty{1}{}, \qty{2}{} and \qty{4}{\gibi\byte}. At \qty{4}{\gibi\byte}
+        even \qty{2}{\mebi\byte} pages exceed the 1536-entry STLB (\qty{3}{\gibi\byte}):
+        \thq{chase}{4g}{2m}{walks_median} walks per hop, very close to the $1-3/4=0.25$ predicted from the CPUID
+        geometry, but each costs only \csvq[0]{thp_wide}{label=4g}{chase_2m_walkcyc}/\csvq[2]{thp_sweep}{kernel=chase,label=4g,pages=2m}{walks_median}
+        $\approx$30 cycles because the 2048 PDEs fit in the L1/L2.
+\end{enumerate}
+
+\paragraph{Walk cycles explain the gap.} For the dependent chase each walk sits on the critical path, so the
+cycle gap between the two page sizes should equal the gap in page-walk-active cycles. From \qty{64}{\mebi\byte}
+on it does: $\Delta w/\Delta c$ = \csvq[2]{thp_wide}{label=64m}{chase_explained}--\csvq[2]{thp_wide}{label=2g}{chase_explained}
+(\cref{tab:thp}); e.g.\ at \qty{1}{\gibi\byte} huge pages save \csvq[0]{thp_wide}{label=1g}{chase_dcyc} cycles per hop and
+the \qty{4}{\kibi\byte} chase spends \csvq[0]{thp_wide}{label=1g}{chase_dwalk} more cycles walking. For the gather the
+walk-active cycles are 2--5$\times$ the cycle gap: the core keeps several independent loads in flight, and the
+two page-miss handlers walk while the data misses of other loads are outstanding, so most walk time is hidden.
+Despite that, the gather gains about as much as the chase (\tsp{gather}{1g}$\times$ at \qty{1}{\gibi\byte},
+\tsp{gather}{4g}$\times$ at \qty{4}{\gibi\byte}): the walks that are not hidden lengthen every miss, and with
+\qty{4}{\kibi\byte} pages there is one walk per access.
+
+\paragraph{Comparison with the hypothesis.} Confirmed: the three regimes at the CPUID reaches (STLB hits beyond
+\qty{256}{\kibi\byte}, walks beyond \qty{6}{\mebi\byte}, no walks with huge pages up to \qty{3}{\gibi\byte} and 0.25 walks per hop
+at \qty{4}{\gibi\byte}), walk cost growing with the page-table footprint, and walk cycles accounting for the chase's
+gap. Too optimistic: we expected 1.3--1.6$\times$ at gigabyte footprints, but measured \tsp{chase}{1g}$\times$ at
+\qty{1}{\gibi\byte}; only at \qty{4}{\gibi\byte} does the gain reach \tsp{chase}{4g}$\times$. A walk adds
+\thq[0]{chase}{1g}{4k}{walkcyc_median} cycles (\csvq[0]{thp_wide}{label=1g}{chase_4k_walkcyc}/4.8\,GHz $\approx$\qty{14}{\nano\second})
+to a \qty{73}{\nano\second} DRAM access at \qty{1}{\gibi\byte}, i.e.\ most PTE fetches still hit in the L3.
+The \qty{16}{\mebi\byte} point is noisy (IQR \csvq[2]{thp_speedup}{kernel=chase,label=16m}{speedup_q25}--\csvq[2]{thp_speedup}{kernel=chase,label=16m}{speedup_q75}):
+the data is close to the \qty{20}{\mebi\byte} L3 and whether it fits depends on the page placement and on the
+other cores' L3 use.
+
+\paragraph{The cost side: faults, latency spikes and bloat.} \Cref{tab:fault} shows what huge pages cost. Dense
+first touch (one store per \qty{4}{\kibi\byte}) is about 5$\times$ \emph{cheaper} with \qty{2}{\mebi\byte} pages:
+\csvq[0]{fault_table}{label=1g,pages=2m}{ms_per_gib} instead of \csvq[0]{fault_table}{label=1g,pages=4k}{ms_per_gib}~ms per
+GiB, because one fault replaces 512 (\csvq[1]{fault_table}{label=1g,pages=2m}{faults_per_mib} vs.\
+\csvq[0]{fault_table}{label=1g,pages=4k}{faults_per_mib} faults per MiB) and the kernel's per-fault overhead
+($\approx$\csvq[2]{fault_table}{label=1g,pages=4k}{p50_us}\,\textmu s median per \qty{4}{\kibi\byte} fault) dominates the
+zeroing. But the cost is concentrated: the one touch in 512 that faults a huge page stalls for
+\csvq[0]{fault_table}{label=1g,pages=2m}{p999_us}\,\textmu s (zeroing \qty{2}{\mebi\byte} at $\approx$\qty{32}{\giga\byte\per\second}),
+which is the 99.9th percentile of the per-touch latency, and the worst touch takes
+\csvq[0]{fault_table}{label=4g,pages=2m}{max_us}\,\textmu s at \qty{4}{\gibi\byte}. With \qty{4}{\kibi\byte} pages the
+99.9th percentile is only \csvq[1]{fault_table}{label=1g,pages=4k}{p999_us}\,\textmu s. The hypothesis (512$\times$ fewer faults, $\approx$\qty{100}{} vs.\ $\approx$\qty{1}{\micro\second} each) holds in shape; both per-fault times are about \qty{35}{\percent} lower than guessed. A latency-sensitive service that
+touches fresh memory on its request path therefore trades throughput for tail latency. Unmapping is also cheaper
+with huge pages (\csvq[0]{fault_table}{label=4g,pages=2m}{munmap_ms} vs.\ \csvq[0]{fault_table}{label=4g,pages=4k}{munmap_ms}~ms
+for \qty{4}{\gibi\byte}). The sparse test touches one byte per \qty{2}{\mebi\byte}: with \qty{4}{\kibi\byte} pages the
+\qty{4}{\gibi\byte} region costs \csvq[0]{fault_table}{label=4g,pages=4k}{sparse_rss_mib}~MiB of RSS, with huge pages
+it costs the full \csvq[0]{fault_table}{label=4g,pages=2m}{sparse_rss_mib}~MiB, a \csvq[0]{fault_table}{label=4g,pages=2m}{sparse_bloat}$\times$
+bloat, and touching it takes \csvq[0]{fault_table}{label=4g,pages=2m}{sparse_ms} instead of
+\csvq[0]{fault_table}{label=4g,pages=4k}{sparse_ms}~ms. This is the memory-bloat problem that makes THP a policy
+question rather than a free win~\cite{kwon2016ingens}. On this machine the system policy is \code{always}, so the
+\code{default} rows (no \code{madvise}) behave exactly like \code{MADV_HUGEPAGE}: an application that sparsely
+touches a large anonymous mapping pays the bloat unless it opts out with \code{MADV_NOHUGEPAGE}.
+
+\begin{table}[tbp]
+  \centering\small
+  \caption{First-touch cost by page policy (median of 7 repetitions). Dense: one store per \qty{4}{\kibi\byte},
+  with per-touch latency percentiles from \code{rdtscp}. Sparse: one store per \qty{2}{\mebi\byte}; RSS after
+  touching and bloat = RSS / (touched \qty{4}{\kibi\byte} pages). \code{default} = no \code{madvise} (system THP
+  policy \code{always}). Data: \code{fault_table.csv}.}\label{tab:fault}
+  \IfDataExists{fault_table}{\resizebox{\linewidth}{!}{%
+  \pgfplotstabletypeset[col sep=comma,
+    columns={label,pages,ms_per_gib,faults_per_mib,p50_us,p99_us,p999_us,max_us,munmap_ms,sparse_rss_mib,sparse_bloat,sparse_ms},
+    columns/label/.style={column name=$F$, string type},
+    columns/pages/.style={column name=pages, string type},
+    columns/ms_per_gib/.style={column name={ms/GiB}, fixed, precision=0},
+    columns/faults_per_mib/.style={column name={faults/MiB}, fixed, precision=1},
+    columns/p50_us/.style={column name={p50}, fixed, fixed zerofill, precision=3},
+    columns/p99_us/.style={column name={p99}, fixed, fixed zerofill, precision=3},
+    columns/p999_us/.style={column name={p99.9}, fixed, precision=1},
+    columns/max_us/.style={column name={max}, fixed, precision=0},
+    columns/munmap_ms/.style={column name={munmap ms}, fixed, precision=1},
+    columns/sparse_rss_mib/.style={column name={RSS MiB}, fixed, precision=1},
+    columns/sparse_bloat/.style={column name={bloat}, fixed, precision=0},
+    columns/sparse_ms/.style={column name={ms}, fixed, precision=1},
+    every head row/.style={before row={\toprule & & \multicolumn{7}{c}{dense first touch (latency in \textmu s)} & \multicolumn{3}{c}{sparse} \\ \cmidrule(lr){3-9}\cmidrule(lr){10-12}}, after row=\midrule},
+    every row no 2/.style={after row=\midrule}, every row no 5/.style={after row=\midrule}, every row no 8/.style={after row=\midrule},
+    every last row/.style={after row=\bottomrule},
+  ]{data/fault_table.csv}}}
+\end{table}

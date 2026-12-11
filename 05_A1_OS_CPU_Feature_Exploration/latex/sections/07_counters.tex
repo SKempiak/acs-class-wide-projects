@@ -1,0 +1,109 @@
+% !TeX root = ../main.tex
+\section{Counter Analysis}\label{sec:counters}
+\rubric{Technical rigor / Analysis and insight}{25+30}{Which hardware counters explain which effect; how the counters
+were collected and checked.}
+
+\paragraph{Collection.} Every measured window opens its own counter group with \code{perf_event_open}
+(user mode only, \code{perf_event_paranoid}=2): \code{cycles} and \code{instructions} plus at most two model-specific
+events, so the group fits the four general counters and is never multiplexed (the enabled/running ratio was
+\csvq[2]{sanity}{experiment=smt_pairs}{cover_min} in every window, \cref{tab:sanity}), and a separate
+\code{ref-cycles} counter that gives the share of the window the thread actually ran and the true clock
+(\cref{sec:stolen}). Events that do not fit one group are measured in separate interleaved windows (two event sets
+per configuration for the TLB experiments). The co-runner counts the same events on its own CPU. The in-process
+page-walk count was cross-checked against \code{perf stat} (\cref{sec:validation}).
+
+\Cref{tab:counters} collects, for every headline effect, the counter that explains it, measured alone and
+under the perturbation. In each case the counter moves by the amount the mechanism predicts, and in the
+cases where the time does \emph{not} move (DRAM chase with any non-streaming sibling, \code{fma_dep} pairs) the
+counters do not move either.
+
+\begin{table}[tbp]
+  \centering\small
+  \caption{Counter evidence per effect (medians, per operation of the primary thread). Data: \code{smt_pairs.csv},
+  \code{thp_sweep.csv}, \code{interaction.csv}.}\label{tab:counters}
+  \begin{tabular}{@{}llrrr@{}}
+    \toprule
+    Effect & Counter & baseline & perturbed & time ratio \\
+    \midrule
+    FMA port sharing (\code{fma_indep} pair, sibling) & IPC
+      & \cp{fma_indep}{none}{alone}{ipc_median} & \cp{fma_indep}{fma_indep}{sib}{ipc_median} & \smtsl{fma_indep}{fma_indep}{sib} \\
+    FMA latency hidden (\code{fma_dep} pair, sibling) & cycles/FMA
+      & \cp{fma_dep}{none}{alone}{cyc_median} & \cp{fma_dep}{fma_dep}{sib}{cyc_median} & \smtsl{fma_dep}{fma_dep}{sib} \\
+    L1 sharing (\qty{16}{\kibi\byte} chase twins, sibling) & L1 misses/hop
+      & \cp[4]{chase@16k}{none}{alone}{l1miss_median} & \cp[4]{chase@16k}{chase@16k}{sib}{l1miss_median} & \smtsl{chase@16k}{chase@16k}{sib} \\
+    L2 thrashing (\qty{192}{\kibi\byte} chase twins, sibling) & L2 misses/hop
+      & \cp[3]{chase@192k}{none}{alone}{l2miss_median} & \cp[3]{chase@192k}{chase@192k}{sib}{l2miss_median} & \smtsl{chase@192k}{chase@192k}{sib} \\
+     & cycles/hop & \cp[1]{chase@192k}{none}{alone}{cyc_median} & \cp[1]{chase@192k}{chase@192k}{sib}{cyc_median} & \\
+    DRAM latency hidden (DRAM chase twins, sibling) & cycles/hop
+      & \cp[0]{chase@512m}{none}{alone}{cyc_median} & \cp[0]{chase@512m}{chase@512m}{sib}{cyc_median} & \smtsl{chase@512m}{chase@512m}{sib} \\
+    Buffer partitioning (stream, \code{fma_dep} sibling) & L1 misses/line
+      & \cp{stream@512m}{none}{alone}{l1miss_median} & \cp{stream@512m}{fma_dep}{sib}{l1miss_median} & \smtsl{stream@512m}{fma_dep}{sib} \\
+    \midrule
+    STLB hits (\qty{1}{\mebi\byte} chase, 2M$\to$4K) & STLB hits/hop
+      & \thq{chase}{1m}{2m}{stlbhit_median} & \thq{chase}{1m}{4k}{stlbhit_median} & \tsp{chase}{1m} \\
+    Page walks (\qty{1}{\gibi\byte} chase, 2M$\to$4K) & walks/hop
+      & \thq{chase}{1g}{2m}{walks_median} & \thq{chase}{1g}{4k}{walks_median} & \tsp{chase}{1g} \\
+     & walk cycles/hop & \thq[1]{chase}{1g}{2m}{walkcyc_median} & \thq[1]{chase}{1g}{4k}{walkcyc_median} & \\
+    STLB overflow (\qty{4}{\gibi\byte} chase, 2M pages) & walks/hop
+      & \thq{chase}{2g}{2m}{walks_median} & \thq{chase}{4g}{2m}{walks_median} & \\
+    \midrule
+    SMT $\times$ TLB (\qty{2}{\gibi\byte}, 2M, hungry sibling) & walks/hop
+      & \csvq[3]{interaction}{label=2g,pages=2m,cond=alone}{walks_median} & \csvq[3]{interaction}{label=2g,pages=2m,cond=chase_same-sib}{walks_median} & \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Follow-up: why does a dependent FMA chain slow its sibling by 37\,\%?}\label{sec:smt-ports}
+\newcommand{\pq}[4][2]{\csvq[#1]{smt_ports}{kernel=#2,co=#3}{#4}}
+The refuted prediction of \cref{sec:smt} was based on port sharing: a \code{fma_dep} sibling issues one FMA
+every 4 cycles, i.e.\ uses 1/8 of the two FMA ports, so \code{fma_indep} should lose about
+\qty{12}{\percent}, not \qty{37}{\percent}. We tested this in a separate run (\code{run.sh smt_ports}, run
+\rawrun{smt_ports}, 14 windows per pair over two event sets) with \code{uops_dispatched_port.port_0/1/5} and
+\code{resource_stalls.any} (cycles in which allocation stalled because the reservation station, ROB or a buffer
+was full) for both threads (\cref{tab:ports}). Three findings:
+(i) \emph{The ports are not saturated}: with the \code{fma_dep} sibling, ports 0 and 1 together are busy in only
+\pq{fma_indep}{fma_dep}{p0_core} and \pq{fma_indep}{fma_dep}{p1_core} of the cycles (both threads counted), against
+\pq{fma_indep}{none}{p0_core} for \code{fma_indep} alone, so the loss is not port capacity, and the port-sharing
+explanation is refuted by the counters, not only by the time.
+(ii) The \code{fma_dep} thread is allocation-stalled in a share \pq{fma_dep}{none}{stall_share} of its cycles
+alone and \pq{fma_dep}{fma_indep}{stall_share} next to \code{fma_indep}: its front end runs far ahead and fills its share of the
+reservation station with FMAs that wait for their operand.
+(iii) A sibling that is also allocation-stalled most of the time but does not use the FMA ports (the L1 chase, stall share
+\pq{fma_indep}{chase@16k}{co_stall_share}) leaves \code{fma_indep} at full speed with both ports
+\pq{fma_indep}{chase@16k}{p0_core} busy. So the damage needs both a backlog of waiting uops \emph{and} their binding
+to the same ports. Our best explanation is the port assignment at allocation time, which balances uops over
+ports 0 and 1 by the number already queued for each port: a backlog of the sibling's waiting FMAs makes that
+balance wrong for the independent thread, whose ready uops then queue on one port while the other is idle
+(the uneven split \pq{fma_indep}{fma_dep}{port0_median}/\pq{fma_indep}{fma_dep}{port1_median} per FMA is
+consistent with this). Without per-port queue-occupancy events we cannot prove it; it remains a hypothesis
+that fits all three observations.
+
+\begin{table}[tbp]
+  \centering\small
+  \caption{Port counters for the FMA pairs on sibling CPUs (median of 14 windows). Cycles per FMA of the primary;
+  core-wide busy fraction of ports 0 and 1 (primary + co-runner uops per cycle); share of cycles in which
+  allocation stalled on full resources, for the primary and the co-runner. Data: \code{smt_ports.csv}.}\label{tab:ports}
+  \IfDataExists{smt_ports}{%
+  \pgfplotstabletypeset[col sep=comma,
+    columns={kernel,co,cyc_median,p0_core,p1_core,stall_share,co_stall_share},
+    columns/kernel/.style={column name=primary, string type, string replace*={_}{\_}},
+    columns/co/.style={column name=sibling, string type, string replace*={_}{\_}},
+    columns/cyc_median/.style={column name={cycles/FMA}, fixed, fixed zerofill, precision=3},
+    columns/p0_core/.style={column name={port 0 busy}, fixed, fixed zerofill, precision=2},
+    columns/p1_core/.style={column name={port 1 busy}, fixed, fixed zerofill, precision=2},
+    columns/stall_share/.style={column name={stall (prim.)}, fixed, fixed zerofill, precision=2},
+    columns/co_stall_share/.style={column name={stall (sib.)}, fixed, fixed zerofill, precision=2},
+    empty cells with={--},
+    every head row/.style={before row=\toprule, after row=\midrule},
+    every row no 3/.style={after row=\midrule},
+    every last row/.style={after row=\bottomrule},
+  ]{data/smt_ports.csv}}
+\end{table}
+
+\paragraph{What the counters could not show.} The user-mode-only restriction hides kernel page-fault work
+(first-touch cost is therefore measured with \code{rdtscp} and \code{getrusage} instead), and the firmware stolen
+time is invisible to every per-thread counter except as a gap between \code{ref-cycles} and the TSC. The
+\code{l1_miss} event does not count loads that hit a line already in flight, which is why the streaming
+kernel shows \emph{fewer} L1 misses while getting slower; a fill-buffer-hit event exists but did not fit into the
+same group. Without system-wide access we could not count SMIs, uncore (memory-controller) events or the
+per-thread occupancy of the page-miss handlers.
