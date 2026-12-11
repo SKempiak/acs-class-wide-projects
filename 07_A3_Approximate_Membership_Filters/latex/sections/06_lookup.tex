@@ -1,0 +1,152 @@
+% !TeX root = ../main.tex
+\section{Lookup Throughput and Tail Latency}\label{sec:lookup}
+\rubric{Performance results / Analysis}{40 / 30}{Throughput and p95/p99 latency vs negative-lookup share at each set
+size; why negatives are cheaper for Bloom but not for XOR or cuckoo.}
+
+\begin{hypothesis}
+  Written before the run (\code{AI_NOTES.md}). (1)~At 1\,M keys all filters fit in L3 and cost 5--15\,ns.
+  (2)~At 40\,M the batch cost is lines missed per lookup divided by about 10 overlapping misses: about 10\,ns for blocked
+  Bloom (1 line), 20 for cuckoo (2), 25--30 for XOR (3), 60 for classic Bloom positives (7). (3)~Bloom negatives exit
+  early but mispredict, so a mix may be \emph{slower} than all-positive; XOR and cuckoo stay flat within 5\,\%.
+  (4)~Single-lookup p50 at 40\,M is one DRAM access (80--100\,ns) for every filter; p50/batch $=$ MLP, 3--8$\times$.
+\end{hypothesis}
+
+\begin{knobs}
+  Varied & filter (blocked/classic Bloom at 1\,\%; XOR and cuckoo $f=8,12,16$); $n=1,5,10,40$\,M; negative share 0/50/90\,\% \\
+  Fixed  & \num{8000000} queries per batch, 5 interleaved repetitions; latency from \num{200000} individually timed
+           lookups; CPU 2; THP as allocated by the system (\code{always}; \code{thp_frac}=1 for all large arrays) \\
+  Run    & \code{run.sh lookup} \\
+\end{knobs}
+
+
+\pgfplotsset{lk/.style={acs, width=0.3\linewidth, height=0.36\linewidth, xtick={0,50,90}, ymin=0,
+    xlabel={negatives [\%]}, mark size=1.3pt, every axis plot/.append style={thick},
+    title style={font=\small}, tick label style={font=\scriptsize}},
+  lkBB/.style={blue, mark=square*}, lkBL/.style={black, mark=*}, lkX8/.style={red!80!black, mark=triangle*},
+  lkX12/.style={red!80!black, dashed, mark=triangle}, lkX16/.style={orange!90!black, mark=triangle*},
+  lkC8/.style={green!50!black, mark=diamond*}, lkC12/.style={green!50!black, dashed, mark=diamond},
+  lkC16/.style={teal, mark=diamond*}}
+\newcommand{\lkpanel}[2]{%
+  \nextgroupplot[title={#2}, legend style={font=\scriptsize, legend columns=4, /tikz/every even column/.append style={column sep=6pt}}, legend to name=lklegend]
+  \addplot+[lkBB, iqr bars] table[x=neg_share, y=ns_median, iqr of=ns, only if={n}{#1}, only if={filter}{bbloom}] {data/lookup.csv};
+  \addplot+[lkBL, iqr bars] table[x=neg_share, y=ns_median, iqr of=ns, only if={n}{#1}, only if={filter}{bloom}] {data/lookup.csv};
+  \addplot+[lkX8, iqr bars] table[x=neg_share, y=ns_median, iqr of=ns, only if={n}{#1}, only if={filter}{xor8}] {data/lookup.csv};
+  \addplot+[lkX12, iqr bars] table[x=neg_share, y=ns_median, iqr of=ns, only if={n}{#1}, only if={filter}{xor12}] {data/lookup.csv};
+  \addplot+[lkX16, iqr bars] table[x=neg_share, y=ns_median, iqr of=ns, only if={n}{#1}, only if={filter}{xor16}] {data/lookup.csv};
+  \addplot+[lkC8, iqr bars] table[x=neg_share, y=ns_median, iqr of=ns, only if={n}{#1}, only if={filter}{cuckoo8}] {data/lookup.csv};
+  \addplot+[lkC12, iqr bars] table[x=neg_share, y=ns_median, iqr of=ns, only if={n}{#1}, only if={filter}{cuckoo12}] {data/lookup.csv};
+  \addplot+[lkC16, iqr bars] table[x=neg_share, y=ns_median, iqr of=ns, only if={n}{#1}, only if={filter}{cuckoo16}] {data/lookup.csv};}
+\begin{figure}[tbp]
+  \centering
+  \IfDataExists{lookup}{%
+  \begin{tikzpicture}
+    \begin{groupplot}[group style={group size=4 by 1, horizontal sep=0.9cm}, lk]
+      \lkpanel{1000000}{$n=1$\,M (all in L3)}
+      \pgfplotsset{every axis/.append style={ylabel={}}}
+      \lkpanel{5000000}{$n=5$\,M}
+      \lkpanel{10000000}{$n=10$\,M}
+      \lkpanel{40000000}{$n=40$\,M (all $\gg$ L3)}
+      \legend{blocked Bloom 1\,\%, classic Bloom 1\,\%, XOR8, XOR12, XOR16, cuckoo8, cuckoo12, cuckoo16}
+    \end{groupplot}
+  \end{tikzpicture}}
+  \par\smallskip\pgfplotslegendfromname{lklegend}
+  \caption{Batch lookup cost in ns per lookup ($=1/$throughput; median of 5 repetitions, IQR bars) against the share of
+  negative lookups.}\label{fig:lookup}
+\end{figure}
+
+\subsection{Throughput}
+\Cref{fig:lookup} shows the batch cost per lookup.
+
+\paragraph{Cache-resident filters (1\,M keys).} XOR8 and XOR16 are the fastest at
+\csvq[1]{lookup}{n=1000000,filter=xor8,neg_share=0}{ns_median} and
+\csvq[1]{lookup}{n=1000000,filter=xor16,neg_share=0}{ns_median}\,ns: three independent L3 loads and only
+\csvq{lookup}{n=1000000,filter=xor8,neg_share=0}{ins_per_q} instructions per lookup. XOR12 costs
+\csvq[1]{lookup}{n=1000000,filter=xor12,neg_share=0}{ns_median}\,ns because unpacking 12-bit slots adds
+\csvq{lookup}{n=1000000,filter=xor12,neg_share=0}{ins_per_q} instructions in total. All three cuckoo widths cost
+the same, about \csvq[1]{lookup}{n=1000000,filter=cuckoo8,neg_share=0}{ns_median}\,ns, because the code is identical
+(one masked 8-byte load per bucket, SWAR compare). The Bloom filters are slowest: their $k$-bit loop costs
+\csvq{lookup}{n=1000000,filter=bbloom,neg_share=0}{ins_per_q} instructions per positive lookup.
+
+\paragraph{DRAM-resident filters (40\,M keys): the hypothesis is refuted for the Bloom filters.} The blocked Bloom
+filter touches one cache line per lookup, yet at \csvq[1]{lookup}{n=40000000,filter=bbloom,neg_share=0}{ns_median}\,ns
+it is \csvratio[1]{lookup}{n=40000000,filter=bbloom,neg_share=0}{ns_median}{lookup}{n=40000000,filter=xor8,neg_share=0}{ns_median}$\times$
+\emph{slower} than XOR8 (\csvq[1]{lookup}{n=40000000,filter=xor8,neg_share=0}{ns_median}\,ns), which touches three.
+Lines per lookup do not explain the ranking. Instructions per lookup do. \Cref{fig:counters} (\cref{sec:cache})
+places every filter on one line: ns/lookup at 40\,M grows with the instruction count, from \csvq{lookup}{n=40000000,filter=xor8,neg_share=0}{ins_per_q} (XOR8/16) through
+\csvq{lookup}{n=40000000,filter=cuckoo8,neg_share=0}{ins_per_q}--\csvq{lookup}{n=40000000,filter=xor12,neg_share=0}{ins_per_q} (cuckoo, XOR12) to \csvq{lookup}{n=40000000,filter=bloom,neg_share=0}{ins_per_q}--\csvq{lookup}{n=40000000,filter=bbloom,neg_share=0}{ins_per_q} (classic/blocked Bloom, positives). Our explanation is the out-of-order window: misses of different lookups overlap only if
+their instructions fit into the 224-entry reorder buffer together. About $224/\csvq{lookup}{n=40000000,filter=xor8,neg_share=0}{ins_per_q}\approx5$ XOR8 lookups fit, so about 15 misses can be outstanding,
+enough to fill the line-fill buffers. Only $224/\csvq{lookup}{n=40000000,filter=bbloom,neg_share=0}{ins_per_q}\approx2$ blocked-Bloom lookups fit, so barely more than one miss is in
+flight. The blocked filter's own negatives are a natural experiment: same line, only
+\csvq{lookup}{n=40000000,filter=bbloom,neg_share=90}{ins_per_q} instructions at 90\,\% negatives, and the cost drops to
+\csvq[1]{lookup}{n=40000000,filter=bbloom,neg_share=90}{ns_median}\,ns. \enquote{One cache line} buys little unless the lookup
+code is also short (split-block Bloom filters with SIMD tests would be the fix; not implemented).
+
+\paragraph{Negative lookups.} In cache, XOR and cuckoo are flat: the 90\,\%-negative cost is
+\csvq[2]{lookup_ratio}{n=1000000,filter=cuckoo8}{neg90_over_pos}--\csvq[2]{lookup_ratio}{n=1000000,filter=xor8}{neg90_over_pos}$\times$
+the all-positive cost at 1\,M, as predicted, since every query does the same loads and the same branch-free
+compare. At 40\,M XOR stays flat, but cuckoo12/16 negatives are
+\csvq[2]{lookup_ratio}{n=40000000,filter=cuckoo16}{neg90_over_pos}--\csvq[2]{lookup_ratio}{n=40000000,filter=cuckoo12}{neg90_over_pos}$\times$
+the positive cost, outside the predicted $\pm5\,\%$; we have no tested explanation for this. The Bloom filters behave differently in and out of cache. At 1\,M, negatives are \emph{slower}: blocked
+Bloom costs \csvq[2]{lookup_ratio}{n=1000000,filter=bbloom}{neg90_over_pos}$\times$ and classic Bloom
+\csvq[2]{lookup_ratio}{n=1000000,filter=bloom}{neg90_over_pos}$\times$ its all-positive cost, despite executing about
+half the instructions. The early exit is a data-dependent branch, and \cref{tab:branch} attributes the difference to
+branch mispredictions. At 40\,M the early exit pays: blocked Bloom drops to
+\csvq[2]{lookup_ratio}{n=40000000,filter=bbloom}{neg90_over_pos}$\times$ (a shorter window footprint, as above).
+Classic Bloom drops only to \csvq[2]{lookup_ratio}{n=40000000,filter=bloom}{neg90_over_pos}$\times$, although its LLC
+misses per lookup fall from \csvq[1]{lookup}{n=40000000,filter=bloom,neg_share=0}{llc_per_q} to
+\csvq[1]{lookup}{n=40000000,filter=bloom,neg_share=90}{llc_per_q}, because a positive's seven misses already overlapped
+with each other. The negative-share part of the hypothesis is confirmed for XOR and cuckoo, and partly confirmed for
+Bloom: cheaper negatives only when the filter misses cache.
+
+\paragraph{Mid sizes are noisy.} At 5 and 10\,M the 8-bit filters still fit in L3 while the 16-bit ones do not, so the
+ranking changes between sizes. The IQRs are widest here (e.g.\ XOR12 at 10\,M), where a filter is just about L3-sized
+and so most sensitive to the development work that shared the L3 during the runs (\cref{sec:method}); this is a
+plausible explanation, not a measured one.
+
+\subsection{Tail latency}
+
+\newcommand{\latrow}[2]{#2 & \csvq[1]{lookup}{n=1000000,filter=#1,neg_share=50}{footprint_mib} & \csvq[0]{lookup}{n=40000000,filter=#1,neg_share=50}{footprint_mib} & \csvq[1]{lookup}{n=40000000,filter=#1,neg_share=50}{ns_median}
+  & \csvq[0]{lookup}{n=40000000,filter=#1,neg_share=50}{p50_median} & \csvq[0]{lookup}{n=40000000,filter=#1,neg_share=50}{p95_median}
+  & \csvq[0]{lookup}{n=40000000,filter=#1,neg_share=50}{p99_median} & \csvq[0]{lookup}{n=40000000,filter=#1,neg_share=50}{p999_median}
+  & \csvq[1]{lookup}{n=1000000,filter=#1,neg_share=50}{p50_median} & \csvq[1]{lookup}{n=1000000,filter=#1,neg_share=50}{p95_median}
+  & \csvq[1]{lookup}{n=1000000,filter=#1,neg_share=50}{p99_median} & \csvq[1]{lookup_ratio}{n=40000000,filter=#1}{p50_over_batch} \\}
+\begin{table}[tbp]
+  \centering\small
+  \caption{Footprint (L3 is 20\,MiB) and batch cost against the latency of individually timed lookups (ns, timer overhead subtracted; 50\,\%
+  negatives; medians of 5 repetitions of \num{200000} samples). The last column is p50 latency over batch cost at
+  40\,M and 0\,\% negatives, i.e.\ how many lookups the batch overlaps.}\label{tab:lookup}
+  \begin{tabular}{@{}lrrrrrrrrrrr@{}}
+    \toprule
+    & \multicolumn{2}{c}{MiB} & \multicolumn{5}{c}{$n=40$\,M} & \multicolumn{3}{c}{$n=1$\,M} & \\
+    \cmidrule(lr){2-3}\cmidrule(lr){4-8}\cmidrule(lr){9-11}
+    Filter & 1\,M & 40\,M & batch & p50 & p95 & p99 & p99.9 & p50 & p95 & p99 & p50/b. \\
+    \midrule
+    \latrow{bbloom}{blocked Bloom}\latrow{bloom}{classic Bloom}\latrow{xor8}{XOR8}\latrow{xor12}{XOR12}
+    \latrow{xor16}{XOR16}\latrow{cuckoo8}{cuckoo8}\latrow{cuckoo12}{cuckoo12}\latrow{cuckoo16}{cuckoo16}
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\Cref{tab:lookup} gives the latencies. The p50 part of the hypothesis is confirmed. At 40\,M every filter's median
+latency is \csvq[0]{lookup_tail}{n=40000000,group=all}{p50_min}--\csvq[0]{lookup_tail}{n=40000000,group=all}{p50_max}\,ns
+(all shares), about one DRAM access, whether the lookup needs one line or seven: timed in isolation, a lookup's
+independent probes overlap fully. The batch is
+\csvq[1]{lookup_tail}{n=40000000,group=all}{p50_over_batch_min}--\csvq[1]{lookup_tail}{n=40000000,group=all}{p50_over_batch_max}$\times$
+cheaper than that latency, at the low end of the predicted 3--8$\times$, because it also overlaps \emph{different}
+lookups, and the filters with the shortest code overlap the most.
+
+The tail was a surprise. In L3 (1\,M keys) the XOR and cuckoo p99 is only
+\csvq[2]{lookup_tail}{n=1000000,group=xor_cuckoo}{p99_over_p50_min}--\csvq[2]{lookup_tail}{n=1000000,group=xor_cuckoo}{p99_over_p50_max}$\times$
+p50, and only Bloom negatives stretch it (to \csvq[0]{lookup}{n=1000000,filter=bloom,neg_share=90}{p99_median}\,ns, through
+mispredictions). Once the probes reach DRAM, p99 jumps to
+\csvq[0]{lookup_tail}{n=40000000,group=all}{p99_min}--\csvq[0]{lookup_tail}{n=40000000,group=all}{p99_max}\,ns,
+\csvq[1]{lookup_tail}{n=40000000,group=all}{p99_over_p50_min}--\csvq[1]{lookup_tail}{n=40000000,group=all}{p99_over_p50_max}$\times$
+p50, for \emph{every} filter and negative share, while p95 stays at
+\csvq[0]{lookup_tail}{n=40000000,group=all}{p95_min}--\csvq[0]{lookup_tail}{n=40000000,group=all}{p95_max}\,ns. The tail
+is thus not a property of the filter design. A plausible cause, which we did not verify, is DRAM refresh. A
+16\,Gbit DDR4 die is unavailable for $t_\text{RFC}\approx\qty{550}{\nano\second}$ every
+$t_\text{REFI}=\qty{7.8}{\micro\second}$ (about 7\,\% of the time), so a few percent of the accesses wait up to an
+extra 550\,ns. That matches a p99 near 600\,ns and a p99.9 that barely exceeds it
+(\csvq[0]{lookup_tail}{n=40000000,group=all}{p999_max}\,ns at most). TLB misses are ruled out: the filters were on huge
+pages, and dTLB misses per lookup stayed below
+\csvq[4]{lookup_tail}{n=40000000,group=all}{dtlb_max} (\cref{sec:cache}).

@@ -1,0 +1,9 @@
+% !TeX root = ../main.tex
+\section{Conclusion}\label{sec:conclusion}
+The three designs meet their accuracy models, and their measured costs separate cleanly: XOR is the most accurate per
+bit and the fastest to query but static, cuckoo is the only design with delete but is sensitive to load and
+power-of-two sizing, and blocked Bloom is the simplest to grow. The most useful lesson was a refuted hypothesis: for a
+DRAM-resident filter, counting cache lines per lookup predicts the miss counters but not the throughput, which is set by
+how many independent lookups fit into the out-of-order window. The most useful process lesson was that an FPR test
+needs a tight statistical band and a demonstration that it rejects a known-bad filter; our first test passed a real
+bug.

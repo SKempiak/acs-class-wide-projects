@@ -1,0 +1,4 @@
+fbits,nbuckets,first_fail_load,first_fail_min,first_fail_max,final_load,evict_per_insert_overall,failed_total,false_neg_total,left_after_delete,reps
+8,4194304,0.95504,0.95372,0.95891,0.97424,2.6827,38327,0,0,3
+12,4194304,0.95692,0.9567,0.95778,0.97428,2.6464,35790,0,0,3
+16,4194304,0.95468,0.9525,0.95761,0.97429,2.6411,35573,0,0,3

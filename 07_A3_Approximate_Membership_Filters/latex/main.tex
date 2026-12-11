@@ -1,0 +1,45 @@
+% Project A3 — Approximate Membership Filters
+% Build: `latexmk` in this directory, or `make a3` from the repository root.
+\documentclass[11pt]{article}
+\input{../../00_common/latex/preamble}
+\addbibresource{local.bib}
+\input{../../00_common/latex/macros}
+\input{../../00_common/latex/system_info_tracka}
+\usepackage{multicol}
+\input{a3_macros}
+\renewcommand{\topfraction}{0.9}\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.07}\renewcommand{\floatpagefraction}{0.8}
+\setcounter{topnumber}{3}\setcounter{bottomnumber}{2}\setcounter{totalnumber}{4}
+
+\title{Project A3: Approximate Membership Filters}
+\author{\acsauthor\\[2pt]\small\acscourse\\\small\href{mailto:\acsemail}{\acsemail}}
+\date{December 11, 2026}
+
+\begin{document}
+\maketitle
+\input{sections/00_abstract}
+
+\ifacsdraft\setcounter{tocdepth}{1}{\small\tableofcontents}\clearpage\fi
+
+\input{sections/01_introduction}
+\input{sections/02_methodology}
+\input{sections/03_designs}
+\input{sections/04_validation}
+\input{sections/05_space_accuracy}
+\input{sections/06_lookup}
+\input{sections/07_insert_delete}
+\input{sections/08_cache}
+\input{sections/09_threads}
+\input{sections/10_pitfall}
+\input{sections/11_negative}
+\input{sections/12_tradeoffs}
+\input{sections/13_ai_use}
+\input{sections/14_conclusion}
+
+\printbibliography
+
+\appendix
+\input{sections/A_reproducibility}
+\input{sections/B_prompts}
+
+\end{document}

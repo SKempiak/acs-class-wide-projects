@@ -1,0 +1,108 @@
+== 1. unit tests (build/amqtest)
+PASS  model: blocked-Bloom FPR >= classic Bloom FPR for b = 4..24
+PASS  model: classic Bloom 1% -> 9.585 bits, k=7 (expect 9.585, 7)
+PASS  keys: 2000000 positives distinct, disjoint from 2000000 negatives
+PASS  12-bit packing: get/set round trip over 100003 slots (0 mismatches)
+PASS  SWAR lane match == naive compare (f=8, 0 mismatches)
+PASS  SWAR lane match == naive compare (f=12, 0 mismatches)
+PASS  SWAR lane match == naive compare (f=16, 0 mismatches)
+PASS  bbloom(target 0.05) n=1000: no false negatives (0 FN, 0 failed inserts)
+PASS  bbloom(target 0.05) n=30000: no false negatives (0 FN, 0 failed inserts)
+PASS  bbloom(target 0.05) n=1000000: no false negatives (0 FN, 0 failed inserts)
+PASS  bbloom(target 0.05) n=1000000: FPR 0.05029 vs model 0.04979 (6.32 bits/entry, load 0.468)
+PASS  bbloom(target 0.01) n=1000: no false negatives (0 FN, 0 failed inserts)
+PASS  bbloom(target 0.01) n=30000: no false negatives (0 FN, 0 failed inserts)
+PASS  bbloom(target 0.01) n=1000000: no false negatives (0 FN, 0 failed inserts)
+PASS  bbloom(target 0.01) n=1000000: FPR 0.01017 vs model 0.00998 (9.90 bits/entry, load 0.453)
+PASS  bbloom(target 0.001) n=1000: no false negatives (0 FN, 0 failed inserts)
+PASS  bbloom(target 0.001) n=30000: no false negatives (0 FN, 0 failed inserts)
+PASS  bbloom(target 0.001) n=1000000: no false negatives (0 FN, 0 failed inserts)
+PASS  bbloom(target 0.001) n=1000000: FPR 0.00102 vs model 0.00100 (15.49 bits/entry, load 0.438)
+PASS  bloom(target 0.01) n=1000: no false negatives (0 FN, 0 failed inserts)
+PASS  bloom(target 0.01) n=30000: no false negatives (0 FN, 0 failed inserts)
+PASS  bloom(target 0.01) n=1000000: no false negatives (0 FN, 0 failed inserts)
+PASS  bloom(target 0.01) n=1000000: FPR 0.00999 vs model 0.01004 (9.59 bits/entry, load 0.518)
+PASS  xor8 n=1000: no false negatives (0 FN, 0 failed inserts)
+PASS  xor8 n=30000: no false negatives (0 FN, 0 failed inserts)
+PASS  xor8 n=1000000: no false negatives (0 FN, 0 failed inserts)
+PASS  xor8 n=1000000: FPR 0.00397 vs model 0.00391 (9.84 bits/entry, load 0.813)
+PASS  xor12 n=1000: no false negatives (0 FN, 0 failed inserts)
+PASS  xor12 n=30000: no false negatives (0 FN, 0 failed inserts)
+PASS  xor12 n=1000000: no false negatives (0 FN, 0 failed inserts)
+PASS  xor12 n=1000000: FPR 0.00024 vs model 0.00024 (14.76 bits/entry, load 0.813)
+PASS  xor16 n=1000: no false negatives (0 FN, 0 failed inserts)
+PASS  xor16 n=30000: no false negatives (0 FN, 0 failed inserts)
+PASS  xor16 n=1000000: no false negatives (0 FN, 0 failed inserts)
+PASS  xor16 n=1000000: FPR 0.00002 vs model 0.00002 (19.68 bits/entry, load 0.813)
+PASS  cuckoo8(load<=0.90) n=1000: no false negatives (0 FN, 0 failed inserts)
+PASS  cuckoo8(load<=0.90) n=30000: no false negatives (0 FN, 0 failed inserts)
+PASS  cuckoo8(load<=0.90) n=1000000: no false negatives (0 FN, 0 failed inserts)
+PASS  cuckoo8(load<=0.90) n=1000000: FPR 0.01502 vs model 0.01488 (16.78 bits/entry, load 0.477)
+PASS  cuckoo12(load<=0.90) n=1000: no false negatives (0 FN, 0 failed inserts)
+PASS  cuckoo12(load<=0.90) n=30000: no false negatives (0 FN, 0 failed inserts)
+PASS  cuckoo12(load<=0.90) n=1000000: no false negatives (0 FN, 0 failed inserts)
+PASS  cuckoo12(load<=0.90) n=1000000: FPR 0.00094 vs model 0.00093 (25.17 bits/entry, load 0.477)
+PASS  cuckoo16(load<=0.90) n=1000: no false negatives (0 FN, 0 failed inserts)
+PASS  cuckoo16(load<=0.90) n=30000: no false negatives (0 FN, 0 failed inserts)
+PASS  cuckoo16(load<=0.90) n=1000000: no false negatives (0 FN, 0 failed inserts)
+PASS  cuckoo16(load<=0.90) n=1000000: FPR 0.00007 vs model 0.00006 (33.55 bits/entry, load 0.477)
+PASS  bbloom 0.1% WEAK_REMIX (bug demo): no FN among stored keys, FPR 0.00126 outside the model band (model 0.00100, 0 failed inserts)
+PASS  cuckoo8 CORRELATED (bug demo): no FN among stored keys, FPR 0.85201 outside the model band (model 0.01487, 349 failed inserts)
+PASS  cuckoo8 delete: all 500000 inserted (load 0.477)
+PASS  cuckoo8 delete: every other key deleted (0 not found)
+PASS  cuckoo8 delete: remaining half all present (0 FN)
+PASS  cuckoo8 delete: deleted keys' positive rate 0.00724 ~ FPR 0.00747
+PASS  cuckoo8 delete: non-member without matching fingerprint -> returns 0 (0 removed)
+PASS  cuckoo8 delete: re-insert after delete (0 failed, 0 FN)
+PASS  cuckoo8 duplicates: 8 copies stored, 8 deleted (8, 8)
+PASS  cuckoo8 overfill: 1168 failed inserts (first at load 0.965), table unchanged by all of them
+PASS  cuckoo8 overfill: no false negatives among 64368 stored keys
+PASS  cuckoo8 LOSE_VICTIM (bug demo): detector sees 1082 false negatives (1138 victims dropped)
+PASS  cuckoo12 delete: all 500000 inserted (load 0.477)
+PASS  cuckoo12 delete: every other key deleted (0 not found)
+PASS  cuckoo12 delete: remaining half all present (0 FN)
+PASS  cuckoo12 delete: deleted keys' positive rate 0.00047 ~ FPR 0.00047
+PASS  cuckoo12 delete: non-member without matching fingerprint -> returns 0 (0 removed)
+PASS  cuckoo12 delete: re-insert after delete (0 failed, 0 FN)
+PASS  cuckoo12 duplicates: 8 copies stored, 8 deleted (8, 8)
+PASS  cuckoo12 overfill: 1109 failed inserts (first at load 0.969), table unchanged by all of them
+PASS  cuckoo12 overfill: no false negatives among 64427 stored keys
+PASS  cuckoo12 LOSE_VICTIM (bug demo): detector sees 1068 false negatives (1080 victims dropped)
+PASS  cuckoo16 delete: all 500000 inserted (load 0.477)
+PASS  cuckoo16 delete: every other key deleted (0 not found)
+PASS  cuckoo16 delete: remaining half all present (0 FN)
+PASS  cuckoo16 delete: deleted keys' positive rate 0.00002 ~ FPR 0.00003
+PASS  cuckoo16 delete: non-member without matching fingerprint -> returns 0 (0 removed)
+PASS  cuckoo16 delete: re-insert after delete (0 failed, 0 FN)
+PASS  cuckoo16 duplicates: 8 copies stored, 8 deleted (8, 8)
+PASS  cuckoo16 overfill: 1192 failed inserts (first at load 0.965), table unchanged by all of them
+PASS  cuckoo16 overfill: no false negatives among 64344 stored keys
+PASS  cuckoo16 LOSE_VICTIM (bug demo): detector sees 1164 false negatives (1177 victims dropped)
+PASS  xor: duplicate key -> build fails after max_tries (NULL)
+PASS  xor: 1.0 n slots -> build fails (peeling threshold)
+PASS  xor: retries recorded (1 tries)
+PASS  xor: insert/delete refused (static filter)
+PASS  xor: n = 1 builds and finds its key
+PASS  xor: n = 0 builds
+PASS  xor: n = 2..300 build and no FN (0 problems)
+INFO  THP: MADV_HUGEPAGE region 67108864/67108864 bytes huge, MADV_NOHUGEPAGE region 0/67108864 bytes huge
+PASS  THP: smaps readable and MADV_NOHUGEPAGE region has no huge pages
+
+amqtest: 87 passed, 0 failed
+  OK: amqtest: amqtest: 87 passed, 0 failed
+== 2. ASan + UBSan (build/amqtest_san --quick)
+  OK: amqtest_san: amqtest --quick: 87 passed, 0 failed
+== 3. end-to-end QUICK run of every experiment + invariants
+  OK: run.sh all (QUICK) completed
+  OK: fpr: 0 false negatives in 45 configurations
+  OK: fpr sweep: 0 false negatives
+  OK: lookup: every positive query hit (72 configurations)
+  OK: thp: MADV_NOHUGEPAGE regions hold no huge pages
+  OK: cuckoo (small): no FN after fill, table empty after deleting every stored key
+  OK: cuckoo (big): no FN after fill, table empty after deleting every stored key
+  OK: cuckoo: every delete of a stored key found its fingerprint
+  OK: overfill: rollback loses nothing, lose_victim variant loses keys (detector works)
+  OK: build: every XOR build succeeded
+  OK: pitfall FPR runs: 0 false negatives among stored keys
+
+validate.sh: 13 passed, 0 failed

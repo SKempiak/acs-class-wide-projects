@@ -1,0 +1,24 @@
+% !TeX root = ../main.tex
+\section{Introduction}\label{sec:intro}
+An approximate membership filter answers \enquote{is $x$ in the set?} with \emph{no false negatives} and a
+tunable false-positive rate $\varepsilon$, using far less space than the set itself: about $\log_2(1/\varepsilon)$
+bits per key in theory, and 1.05--1.5 times that in practice \cite{pagh2005optimal}. Filters sit in front of
+slower lookups (LSM-tree runs, remote caches, joins), so they are judged on three axes:
+\emph{space} (bits per entry), \emph{accuracy} (achieved $\varepsilon$) and \emph{speed} (lookups, inserts and
+deletes per second, and their tail latency). The speed axis is mostly a cache-behaviour question: for a
+filter larger than the last-level cache, nearly every lookup is a DRAM miss.
+
+We implement three designs in C behind one API (\cref{sec:designs}) and measure them on one machine:
+\begin{itemize}[nosep]
+  \item a \textbf{blocked Bloom filter} (one cache line per key; the baseline), plus a classic Bloom filter
+        as a reference point;
+  \item a static \textbf{XOR filter} with 8-, 12- (bit-packed) and 16-bit \fp{}s;
+  \item a dynamic \textbf{cuckoo filter} with 8-, 12- and 16-bit \fp{}s, bounded evictions, delete, and a
+        failed-insert path that provably loses nothing.
+\end{itemize}
+The experiments are space versus accuracy at 5/1/0.1\,\% targets (\cref{sec:space}); lookup throughput and
+p50--p99.9 latency against the negative-lookup share at 1--40\,M keys (\cref{sec:lookup}); cuckoo
+insert/delete against load factor, and build throughput (\cref{sec:insert}); cache, TLB and branch behaviour
+from hardware counters (\cref{sec:cache}); read-only thread scaling (\cref{sec:threads}); and three
+correctness pitfalls, one of which we shipped and caught ourselves (\cref{sec:pitfall}).
+\Cref{sec:negative,sec:tradeoffs} draw out where each filter loses, and give recommendations.

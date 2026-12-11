@@ -1,0 +1,14 @@
+processed,experiment,run,raw_file
+fpr.csv,fpr,20261210-195136,raw.csv
+fpr_sweep.csv,fpr,20261210-195136,raw_sweep.csv
+lookup.csv,lookup,20261210-200420,raw.csv
+lookup_branch.csv,lookup_branch,20261210-201920,raw.csv
+thp.csv,thp,20261210-210055,raw.csv
+cuckoo_small.csv,cuckoo,20261210-203414,raw.csv
+cuckoo_big.csv,cuckoo_big,20261210-204012,raw.csv
+build.csv,build,20261210-205301,raw.csv
+threads.csv,threads,20261210-210544,raw.csv
+pitfall_fpr.csv,pitfall,20261210-210913,raw_fpr.csv
+overfill.csv,pitfall,20261210-210913,raw_overfill.csv
+timer.csv,pitfall,20261210-210913,raw_timer.csv
+tests.csv,tests,20261210-203358,make_test.txt

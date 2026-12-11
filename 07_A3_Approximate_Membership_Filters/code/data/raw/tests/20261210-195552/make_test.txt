@@ -1,0 +1,18 @@
+== 1. unit tests (build/amqtest)
+  OK: amqtest
+== 2. ASan + UBSan (build/amqtest_san --quick)
+  OK: amqtest_san: amqtest --quick: 87 passed, 0 failed
+== 3. end-to-end QUICK run of every experiment + invariants
+  OK: run.sh all (QUICK) completed
+  OK: fpr: 0 false negatives in 45 configurations
+  OK: fpr sweep: 0 false negatives
+  OK: lookup: every positive query hit (72 configurations)
+  OK: thp: MADV_NOHUGEPAGE regions hold no huge pages
+  OK: cuckoo (small): no FN after fill, table empty after deleting every stored key
+  OK: cuckoo (big): no FN after fill, table empty after deleting every stored key
+  OK: cuckoo: every delete of a stored key found its fingerprint
+  OK: overfill: rollback loses nothing, lose_victim variant loses keys (detector works)
+  OK: build: every XOR build succeeded
+  OK: pitfall FPR runs: 0 false negatives among stored keys
+
+validate.sh: 13 passed, 0 failed

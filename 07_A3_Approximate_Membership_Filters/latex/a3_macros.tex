@@ -1,0 +1,73 @@
+%% A3-only helpers. Numbers quoted in the text are read from the processed CSVs in data/ at
+%% compile time (adapted from 03_SSD_Performance_Profiling/latex/ssd_macros.tex); every helper
+%% degrades to \tbd (orange ??, a warning in final mode) when its CSV or row is missing.
+
+% \amqnum[prec]{value}: fixed-point with thin-space thousands separators; empty/NA/nan -> \tbd
+\newcommand{\amqnum}[2][0]{%
+  \edef\amqV{#2}\def\amqNA{NA}\def\amqNaN{nan}%
+  \ifx\amqV\empty\tbd\else\ifx\amqV\amqNA\tbd\else\ifx\amqV\amqNaN\tbd\else
+    \pgfmathprintnumber[fixed,fixed zerofill,precision=#1,1000 sep={\,}]{\amqV}\fi\fi\fi}
+% \amqsci[prec]{value}: scientific (e.g. 3.9e-3 -> 3.9 x 10^-3)
+\newcommand{\amqsci}[2][1]{%
+  \edef\amqV{#2}\def\amqNaN{nan}%
+  \ifx\amqV\empty\tbd\else\ifx\amqV\amqNaN\tbd\else
+    \pgfmathprintnumber[sci,sci zerofill,precision=#1]{\amqV}\fi\fi}
+
+% \csvget\macro{file}{k1=v1,k2=v2,...}{column}: raw value from the first row of data/<file>.csv
+% whose key columns all match; \macro is empty when the file or row is missing.
+\makeatletter
+\def\amq@split#1=#2\@nil{\edef\amqKk{#1}\edef\amqKv{#2}}
+\newcommand{\csvget}[4]{%
+  \def#1{}%
+  \IfFileExists{data/#2.csv}{%
+    \pgfplotstableread[col sep=comma]{data/#2.csv}\amqKV
+    \pgfplotstablegetrowsof{\amqKV}\pgfmathtruncatemacro\amqNr{\pgfplotsretval-1}%
+    \def\amqFound{}%
+    \pgfplotsforeachungrouped \amqI in {0,...,\amqNr}{%
+      \ifx\amqFound\empty
+        \def\amqMatch{1}%
+        \@for\amqPair:=#3\do{%
+          \expandafter\amq@split\amqPair\@nil
+          \pgfplotstablegetelem{\amqI}{\amqKk}\of\amqKV\let\amqCa\pgfplotsretval
+          \ifx\amqCa\amqKv\else\def\amqMatch{0}\fi}%
+        \if1\amqMatch\edef\amqFound{\amqI}\fi
+      \fi}%
+    \ifx\amqFound\empty\else
+      \pgfplotstablegetelem{\amqFound}{#4}\of\amqKV\let#1\pgfplotsretval
+    \fi}{}}
+\makeatother
+% \csvq[prec]{file}{k=v,...}{column}      fixed-point value (or \tbd)
+% \csvqs[prec]{file}{k=v,...}{column}     scientific value
+% \csvqp[prec]{file}{k=v,...}{column}     value x 100 as a percentage number (no % sign)
+\newcommand{\csvq}[4][0]{\csvget\amqQ{#2}{#3}{#4}\amqnum[#1]{\amqQ}}
+\newcommand{\csvqs}[4][1]{\csvget\amqQ{#2}{#3}{#4}\amqsci[#1]{\amqQ}}
+\newcommand{\csvqp}[4][1]{\csvget\amqQ{#2}{#3}{#4}%
+  \ifx\amqQ\empty\tbd\else\amqratio[#1]{\amqQ}{\amqHundredth}\fi}
+\def\amqHundredth{0.01}
+% \csviqr[prec]{file}{k=v,...}{metric}: "median [q25, q75]" from <metric>_median/_q25/_q75
+\newcommand{\csviqr}[4][0]{\csvq[#1]{#2}{#3}{#4_median}\,{\scriptsize[\csvq[#1]{#2}{#3}{#4_q25},\,\csvq[#1]{#2}{#3}{#4_q75}]}}
+% \amqratio[prec]{\a}{\b}: a/b of two raw values (e.g. from \csvget); \tbd if either is empty
+\newcommand{\amqratio}[3][1]{%
+  \ifx#2\empty\tbd\else\ifx#3\empty\tbd\else
+    \begingroup\pgfkeys{/pgf/fpu=true,/pgf/fpu/output format=fixed}%
+    \pgfmathparse{#2/#3}\pgfmathprintnumber[fixed,fixed zerofill,precision=#1]{\pgfmathresult}\endgroup
+  \fi\fi}
+% \csvratio[prec]{file}{keysA}{colA}{file}{keysB}{colB}: ratio of two CSV cells
+\newcommand{\csvratio}[7][1]{\csvget\amqRa{#2}{#3}{#4}\csvget\amqRb{#5}{#6}{#7}\amqratio[#1]{\amqRa}{\amqRb}}
+% FPR with its Wilson 95 % interval from a row of fpr.csv-like files: "p [lo, hi]" in percent
+\newcommand{\csvfpr}[3][2]{\csvget\amqFa{#2}{#3}{fpr}\csvget\amqFb{#2}{#3}{fpr_lo}\csvget\amqFc{#2}{#3}{fpr_hi}%
+  \amqratio[#1]{\amqFa}{\amqHundredth}\,{\scriptsize[\amqratio[#1]{\amqFb}{\amqHundredth},\,\amqratio[#1]{\amqFc}{\amqHundredth}]}}
+
+% short names
+\newcommand{\bb}{blocked Bloom}
+\newcommand{\fp}{fingerprint}
+
+% Verbatim prompt files (appendix) contain UTF-8 punctuation and symbols that listings cannot
+% typeset byte-wise; map the ones that occur (and a few likely ones) to LaTeX.
+\lstdefinestyle{prompt}{basicstyle=\ttfamily\scriptsize, breaklines=true, columns=fullflexible,
+  extendedchars=true, inputencoding=utf8,
+  literate={—}{{---}}1 {–}{{--}}1 {·}{{$\cdot$}}1 {×}{{$\times$}}1 {→}{{$\rightarrow$}}1 {←}{{$\leftarrow$}}1
+           {−}{{-}}1 {≈}{{$\approx$}}1 {≤}{{$\le$}}1 {≥}{{$\ge$}}1 {⁷}{{$^7$}}1 {²}{{$^2$}}1 {³}{{$^3$}}1
+           {α}{{$\alpha$}}1 {ε}{{$\varepsilon$}}1 {’}{{'}}1 {‘}{{`}}1 {“}{{``}}1 {”}{{''}}1 {…}{{...}}1
+           {↔}{{$\leftrightarrow$}}1 {✓}{{[x]}}1 {µ}{{$\mu$}}1 {≠}{{$\ne$}}1 {±}{{$\pm$}}1 {°}{{$^\circ$}}1}
+

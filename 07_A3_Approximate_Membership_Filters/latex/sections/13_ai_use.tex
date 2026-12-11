@@ -1,0 +1,52 @@
+% !TeX root = ../main.tex
+\section{AI-Use Note}\label{sec:ai-use}
+\rubric{Reproducibility and AI-use}{15}{Scripts, raw data, AI-use note, and pitfall/bug discussion (with
+\cref{sec:pitfall,app:repro}).}
+
+This note is summarised from \code{AI_NOTES.md} (project folder), a log the AI kept while it worked.
+
+\begin{description}[style=nextline]
+  \item[Who did what] A Claude Code session running Claude Opus~5.5 acted as the \emph{orchestrator}. It wrote the
+        two prompts reproduced verbatim in \cref{app:prompts} and reviews the results. A Claude Opus~5.5
+        \emph{sub-agent} dispatched by it did everything else for this project: it wrote all code (\code{src/},
+        \code{scripts/}, \code{Makefile}), ran \code{make test} and every timed experiment on the machine of
+        \cref{tab:environment}, and drafted this report. The student reviews the result and submits it. No number in
+        this report was typed in by hand. Each is read at compile time from a processed CSV, which
+        \code{process.py} derives from committed raw runs.
+  \item[What was independently tested] Correctness rests on tests, not on the AI's assertions
+        (\cref{sec:validation}). Every filter is checked for zero false negatives at three sizes; FPR is checked
+        against a model on disjoint negatives; every failed cuckoo insert is checked to leave the table
+        byte-identical; and the sanitizer build and the end-to-end invariants run in \code{make test}. The test suite
+        also checks \emph{itself}: three deliberately buggy variants must be caught by the same checks.
+  \item[Mistakes caught and corrected] All of these are in \code{AI_NOTES.md}:
+        \begin{enumerate}[nosep]
+          \item \emph{Blocked-Bloom bit positions (a real bug in the first implementation).} For $k>7$ the code
+                re-mixed an exhausted hash word, so bit positions 8 to $k$ took one of only two patterns. The first
+                test run showed an FPR clearly above the 0.1\,\% target with too few bits set. The bug was fixed and
+                kept behind a flag as the main pitfall (\cref{sec:pitfall}, before/after in \cref{tab:pitfall}).
+          \item \emph{The test that should have caught it did not.} The first FPR acceptance band (model $\times1.35$
+                $+5\sigma$) passed the buggy filter. It was tightened to $\pm10\,\%\pm4\sigma$, and detector tests were
+                added that require the buggy variants to \emph{fail} it.
+          \item \emph{A wrong test.} The correlated-bits cuckoo detector counted keys whose insert had \emph{failed}
+                as false negatives. It now counts only stored keys.
+          \item \emph{Counter multiplexing.} Wrapping lookup runs in \code{perf stat} while the benchmark opened its own
+                4-event group multiplexed the group, and the code reported every counter as missing. Lookup runs are
+                no longer wrapped.
+          \item \emph{Biased latency sample.} The per-lookup timing first sampled the \emph{last} queries of the
+                batch, whose cache lines were still warm. It was changed, before the timed run, to the first queries,
+                last touched 8\,M lookups earlier.
+          \item \emph{Lost test log.} \code{validate.sh} discarded the unit-test output it meant to archive; this was
+                fixed and the archived test run repeated.
+          \item \emph{An unexplained 2\,\% FPR excess} was not waved away as noise. It was traced to the expected-fill
+                approximation in the blocked-Bloom model and confirmed with an exact computation (\cref{sec:space}).
+          \item \emph{Claims in the draft that the data did not support.} The first draft of \cref{sec:cache} quoted an
+                eyeballed slope of \enquote{0.35\,ns per instruction}; the least-squares fit, now computed in
+                \code{process.py}, gives a lower value. It also asserted one L1D miss per blocked-Bloom lookup, where two
+                were measured, and the methodology still described the old latency sample. All three were corrected
+                against the CSVs.
+        \end{enumerate}
+        Several pre-registered hypotheses were refuted by the data and are reported as such, most notably the
+        expected throughput advantage of the one-line blocked Bloom filter in DRAM (\cref{sec:lookup}) and the
+        bit-packed XOR12 (\cref{sec:negative}).
+  \item[Prompts] \Cref{app:prompts} reproduces the brief and the project prompt verbatim.
+\end{description}

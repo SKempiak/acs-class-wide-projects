@@ -1,0 +1,177 @@
+% !TeX root = ../main.tex
+\section{Insert, Delete and Build Throughput}\label{sec:insert}
+\rubric{Performance results}{40}{Insert/delete throughput for dynamic filters vs load factor; failure rates and
+evictions; build throughput of the static filter.}
+
+\subsection{Cuckoo filter against load factor}\label{sec:cuckoo-load}
+\begin{hypothesis}
+  Written before the run. Insert cost is flat up to load $\approx0.8$, then evictions grow steeply; first failure
+  (500 kicks) at load 0.95--0.97 \cite{fan2014cuckoo}, perhaps earlier for $f=8$ (only 255 distinct alternate offsets).
+  Delete costs about one lookup. FPR grows linearly, $\approx8\alpha/2^f$.
+\end{hypothesis}
+
+\begin{knobs}
+  Tables & $2^{18}$ buckets (\num{1048576} slots; 1--2\,MiB, L3-resident) filled to 100\,\% of slots attempted;
+           $2^{22}$ buckets (16.8\,M slots; 16--32\,MiB, mostly DRAM) filled to 97.5\,\% attempted \\
+  Steps  & inserts in steps of 2.5\,\% of the slots, each timed separately, with evictions and failures counted per
+           step, then $10^6$ negative probes for the FPR at that load; then every stored key deleted in random
+           order, in the same step size \\
+  Fixed  & $f=8,12,16$ interleaved; 500 kicks; random victim slot; 5 seeds (small table), 3 (large) \\
+  Runs   & \code{run.sh cuckoo}, \code{run.sh cuckoo_big} \\
+\end{knobs}
+
+\pgfplotsset{ck/.style={acs, width=0.34\linewidth, height=0.34\linewidth, xmin=0, xmax=1.0, title style={font=\small}, tick label style={font=\scriptsize}, label style={font=\small},
+    every axis plot/.append style={thick, mark size=1.1pt}},
+  ck8/.style={green!50!black, mark=*}, ck12/.style={blue, mark=square*}, ck16/.style={red!70!black, mark=triangle*},
+  ckb8/.style={green!50!black, dashed, mark=o}, ckb12/.style={blue, dashed, mark=square}, ckb16/.style={red!70!black, dashed, mark=triangle}}
+\begin{figure}[tbp]
+  \centering
+  \IfDataExists{cuckoo_small}{%
+  \begin{tikzpicture}
+    \begin{groupplot}[group style={group size=3 by 1, horizontal sep=1.9cm}, ck]
+      \nextgroupplot[ymode=log, ylabel={ns per insert}, xlabel={load before the step}, title={(a) insert cost}]
+      \addplot+[ck8]  table[x=load_before, y=ns_median, only if={phase}{insert}, only if={fbits}{8}]  {data/cuckoo_small.csv};
+      \addplot+[ck12] table[x=load_before, y=ns_median, only if={phase}{insert}, only if={fbits}{12}] {data/cuckoo_small.csv};
+      \addplot+[ck16] table[x=load_before, y=ns_median, only if={phase}{insert}, only if={fbits}{16}] {data/cuckoo_small.csv};
+      \addplot+[ckb8]  table[x=load_before, y=ns_median, only if={phase}{insert}, only if={fbits}{8}]  {data/cuckoo_big.csv};
+      \addplot+[ckb12] table[x=load_before, y=ns_median, only if={phase}{insert}, only if={fbits}{12}] {data/cuckoo_big.csv};
+      \addplot+[ckb16] table[x=load_before, y=ns_median, only if={phase}{insert}, only if={fbits}{16}] {data/cuckoo_big.csv};
+      \nextgroupplot[ymode=log, ymin=1e-4, ylabel={evictions per successful insert}, xlabel={load before the step}, title={(b) evictions}]
+      \addplot+[ck8]  table[x=load_before, y=evict_per_insert, only if={phase}{insert}, only if={fbits}{8}]  {data/cuckoo_small.csv};
+      \addplot+[ck12] table[x=load_before, y=evict_per_insert, only if={phase}{insert}, only if={fbits}{12}] {data/cuckoo_small.csv};
+      \addplot+[ck16] table[x=load_before, y=evict_per_insert, only if={phase}{insert}, only if={fbits}{16}] {data/cuckoo_small.csv};
+      \addplot+[ckb8]  table[x=load_before, y=evict_per_insert, only if={phase}{insert}, only if={fbits}{8}]  {data/cuckoo_big.csv};
+      \addplot+[ckb12] table[x=load_before, y=evict_per_insert, only if={phase}{insert}, only if={fbits}{12}] {data/cuckoo_big.csv};
+      \addplot+[ckb16] table[x=load_before, y=evict_per_insert, only if={phase}{insert}, only if={fbits}{16}] {data/cuckoo_big.csv};
+      \nextgroupplot[ylabel={ns per delete}, xlabel={load before the delete step}, ymin=0, title={(c) delete cost}, legend to name=cklegend, legend style={font=\scriptsize, legend columns=6}]
+      \addplot+[ck8]  table[x=load_before, y=ns_median, only if={phase}{delete}, only if={fbits}{8}]  {data/cuckoo_small.csv};
+      \addplot+[ck12] table[x=load_before, y=ns_median, only if={phase}{delete}, only if={fbits}{12}] {data/cuckoo_small.csv};
+      \addplot+[ck16] table[x=load_before, y=ns_median, only if={phase}{delete}, only if={fbits}{16}] {data/cuckoo_small.csv};
+      \addplot+[ckb8]  table[x=load_before, y=ns_median, only if={phase}{delete}, only if={fbits}{8}]  {data/cuckoo_big.csv};
+      \addplot+[ckb12] table[x=load_before, y=ns_median, only if={phase}{delete}, only if={fbits}{12}] {data/cuckoo_big.csv};
+      \addplot+[ckb16] table[x=load_before, y=ns_median, only if={phase}{delete}, only if={fbits}{16}] {data/cuckoo_big.csv};
+      \legend{$f$=8, $f$=12, $f$=16, $f$=8 ($2^{22}$), $f$=12 ($2^{22}$), $f$=16 ($2^{22}$)}
+    \end{groupplot}
+  \end{tikzpicture}}
+  \par\smallskip\pgfplotslegendfromname{cklegend}
+  \caption{Cuckoo insert and delete against load (solid: $2^{18}$ buckets, L3-resident; dashed: $2^{22}$ buckets,
+  DRAM-sized). Each point is one 2.5\,\% step, median over seeds (\code{cuckoo_small.csv}, \code{cuckoo_big.csv}).}\label{fig:cuckoo-insert}
+\end{figure}
+
+\newcommand{\cksum}[3]{#3 & \csvq[4]{cuckoo_#1_summary}{fbits=#2}{first_fail_load}
+  {\scriptsize[\csvq[3]{cuckoo_#1_summary}{fbits=#2}{first_fail_min},\,\csvq[3]{cuckoo_#1_summary}{fbits=#2}{first_fail_max}]}
+  & \csvq[4]{cuckoo_#1_summary}{fbits=#2}{final_load} & \csvq[2]{cuckoo_#1_summary}{fbits=#2}{evict_per_insert_overall}
+  & \csvq{cuckoo_#1_summary}{fbits=#2}{failed_total} & \csvq{cuckoo_#1_summary}{fbits=#2}{false_neg_total}
+  & \csvq{cuckoo_#1_summary}{fbits=#2}{left_after_delete} \\}
+\begin{table}[tbp]
+  \centering\small
+  \caption{Cuckoo fill summary: load at the first failed insert (median [min, max] over seeds), final load,
+  evictions per stored key, failed inserts and false negatives (summed over seeds), and \fp{}s left after deleting
+  every stored key.}\label{tab:cuckoo}
+  \begin{tabular}{@{}lrrrrrr@{}}
+    \toprule
+    Table, $f$ & first failure & final load & evictions/key & failed & FN & left \\
+    \midrule
+    \cksum{small}{8}{$2^{18}$, 8}\cksum{small}{12}{$2^{18}$, 12}\cksum{small}{16}{$2^{18}$, 16}
+    \midrule
+    \cksum{big}{8}{$2^{22}$, 8 (to 97.5\,\%)}\cksum{big}{12}{$2^{22}$, 12 (to 97.5\,\%)}\cksum{big}{16}{$2^{22}$, 16 (to 97.5\,\%)}
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[tbp]
+  \centering
+  \IfDataExists{cuckoo_small}{%
+  \begin{tikzpicture}
+    \begin{semilogyaxis}[acs, width=0.62\linewidth, height=0.28\linewidth, xlabel={load}, ylabel={FPR},
+        legend pos=outer north east, legend style={font=\scriptsize}]
+      \addplot[only marks, mark=*, mark size=1.2pt, green!50!black] table[x=load_after, y=fpr, only if={phase}{insert}, only if={fbits}{8}] {data/cuckoo_small.csv};
+      \addplot[green!50!black] table[x=load_after, y=theory_fpr, only if={phase}{insert}, only if={fbits}{8}] {data/cuckoo_small.csv};
+      \addplot[only marks, mark=square*, mark size=1.2pt, blue] table[x=load_after, y=fpr, only if={phase}{insert}, only if={fbits}{12}] {data/cuckoo_small.csv};
+      \addplot[blue] table[x=load_after, y=theory_fpr, only if={phase}{insert}, only if={fbits}{12}] {data/cuckoo_small.csv};
+      \addplot[only marks, mark=triangle*, mark size=1.4pt, red!70!black] table[x=load_after, y=fpr, only if={phase}{insert}, only if={fbits}{16}] {data/cuckoo_small.csv};
+      \addplot[red!70!black] table[x=load_after, y=theory_fpr, only if={phase}{insert}, only if={fbits}{16}] {data/cuckoo_small.csv};
+      \legend{$f$=8, model, $f$=12, model, $f$=16, model}
+    \end{semilogyaxis}
+  \end{tikzpicture}}
+  \caption{Cuckoo FPR against load ($2^{18}$ buckets; $5\times10^6$ probes per point pooled over seeds) with
+  $1-(1-1/(2^f-1))^{8\alpha}$. At $f=16$ and low load the rate is below $10^{-5}$, so few events occur and the
+  points scatter.}\label{fig:cuckoo-fpr}
+\end{figure}
+
+\paragraph{Insert.} \Cref{fig:cuckoo-insert}(b) shows that evictions per insert depend only on the load: the curves for
+all three widths and both table sizes coincide. They stay below 0.04 up to load 0.5, reach
+\csvq[2]{cuckoo_small}{phase=insert,fbits=8,step=32}{evict_per_insert} at 0.8 and
+\csvq[1]{cuckoo_small}{phase=insert,fbits=8,step=36}{evict_per_insert} at 0.9, and grow to
+\csvq[0]{cuckoo_small}{phase=insert,fbits=8,step=38}{evict_per_insert} in the step that starts at 0.95. Panel (a) follows
+the same knee: \csvq[0]{cuckoo_small}{phase=insert,fbits=8,step=32}{ns_median}\,ns per insert at 0.8,
+\csvq[0]{cuckoo_small}{phase=insert,fbits=8,step=36}{ns_median}\,ns at 0.9 and
+\csvq[0]{cuckoo_small}{phase=insert,fbits=8,step=38}{ns_median}\,ns in the 0.95 step (cuckoo8, L3-resident). In the
+DRAM-sized cuckoo16 table every kick is a cache miss, and the 0.95 step costs
+\csvq[0]{cuckoo_big}{phase=insert,fbits=16,step=38}{ns_median}\,ns per attempted insert (failures included). The
+hypothesis was only partly right below the knee. Insert cost is \emph{not} flat: it doubles from
+\csvq[1]{cuckoo_small}{phase=insert,fbits=8,step=0}{ns_median}\,ns in an empty table to
+\csvq[1]{cuckoo_small}{phase=insert,fbits=8,step=20}{ns_median}\,ns at load 0.5, where evictions are still rare. The
+first-empty-lane search is a data-dependent branch, and the share of inserts that fall back to the second bucket grows
+with the load. Both are plausible causes, but we did not count branch misses for inserts, so we cannot separate them.
+
+\paragraph{Failure.} \Cref{tab:cuckoo} gives the load at the first failed insert:
+\csvq[3]{cuckoo_small_summary}{fbits=8}{first_fail_load}--\csvq[3]{cuckoo_small_summary}{fbits=16}{first_fail_load} in the
+small table and \csvq[3]{cuckoo_big_summary}{fbits=16}{first_fail_load}--\csvq[3]{cuckoo_big_summary}{fbits=12}{first_fail_load}
+in the large one, inside the predicted 0.95--0.97 band. The guess that $f=8$ fails earlier is refuted: with $2^{18}$ or
+$2^{22}$ buckets the 255 possible offsets $\mathrm{hash}(\text{fp})\bmod2^m$ are spread across the table, so the
+alternate buckets of a crowded bucket are still well mixed. Beyond the first failure the failure fraction climbs from
+about 3\,\% in the 0.95 step to \csvqp[0]{cuckoo_small}{phase=insert,fbits=8,step=39}{fail_frac}\,\% in the last
+step, and the table saturates at a load of \csvq[3]{cuckoo_small_summary}{fbits=8}{final_load}. Across all runs,
+\csvq{cuckoo_small_summary}{fbits=8}{failed_total} (cuckoo8, small) failed inserts produced
+\csvq{cuckoo_small_summary}{fbits=8}{false_neg_total} false negatives, and deleting every stored key left
+\csvq{cuckoo_small_summary}{fbits=8}{left_after_delete} \fp{}s behind, the rollback's bit-identity guarantee at work
+(\cref{sec:pitfall} shows the alternative).
+
+\paragraph{Delete and FPR.} A delete costs about one lookup plus the lane search:
+\csvq[1]{cuckoo_small}{phase=delete,fbits=8,step=20}{ns_median}\,ns in L3 at every load (hypothesis confirmed; the
+expected rise at high load is within noise), and
+\csvq[0]{cuckoo_big}{phase=delete,fbits=8,step=20}{ns_median}--\csvq[0]{cuckoo_big}{phase=delete,fbits=16,step=20}{ns_median}\,ns
+in the large table, where cuckoo16's 32\,MiB exceed L3. The FPR (\cref{fig:cuckoo-fpr}) tracks $8\alpha/2^f$ linearly in
+the load at every width, so a cuckoo filter run at load 0.5 instead of 0.95 is not only faster to insert into but also
+half as wrong. Its space cost is the reverse.
+
+
+\subsection{Static build and Bloom insert against set size}\label{sec:build}
+\begin{hypothesis}
+  XOR build is $O(n)$ with about six random accesses per key into a 16\,B/slot helper array: about 100\,ns/key at 1\,M
+  rising to 250\,ns/key at 20\,M, with at most one retry. Bloom and cuckoo ($\alpha\le0.6$) insert cost about one lookup.
+\end{hypothesis}
+
+\begin{figure}[tbp]
+  \centering
+  \IfDataExists{build}{%
+  \begin{tikzpicture}
+    \begin{semilogxaxis}[acs, width=0.62\linewidth, height=0.36\linewidth, xlabel={keys $n$}, ylabel={ns per key (build / insert)},
+        ymin=0, legend pos=outer north east, legend style={font=\scriptsize}, every axis plot/.append style={thick, mark size=1.4pt}]
+      \addplot+[lkX8, iqr bars] table[x=n, y=ns_median, iqr of=ns, only if={filter}{xor8}] {data/build.csv};
+      \addplot+[lkX12, iqr bars] table[x=n, y=ns_median, iqr of=ns, only if={filter}{xor12}] {data/build.csv};
+      \addplot+[lkX16, iqr bars] table[x=n, y=ns_median, iqr of=ns, only if={filter}{xor16}] {data/build.csv};
+      \addplot+[lkBB, iqr bars] table[x=n, y=ns_median, iqr of=ns, only if={filter}{bbloom}] {data/build.csv};
+      \addplot+[lkBL, iqr bars] table[x=n, y=ns_median, iqr of=ns, only if={filter}{bloom}] {data/build.csv};
+      \addplot+[lkC8, iqr bars] table[x=n, y=ns_median, iqr of=ns, only if={filter}{cuckoo8}] {data/build.csv};
+      \addplot+[lkC12, iqr bars] table[x=n, y=ns_median, iqr of=ns, only if={filter}{cuckoo12}] {data/build.csv};
+      \addplot+[lkC16, iqr bars] table[x=n, y=ns_median, iqr of=ns, only if={filter}{cuckoo16}] {data/build.csv};
+      \legend{XOR8, XOR12, XOR16, blocked Bloom 1\,\%, classic Bloom 1\,\%, cuckoo8, cuckoo12, cuckoo16}
+    \end{semilogxaxis}
+  \end{tikzpicture}}
+  \caption{Construction cost per key: XOR peeling build (including retries) vs inserting $n$ keys one by one into
+  Bloom and cuckoo filters (cuckoo sized to load $\le0.95$, i.e.\ 0.48--0.60 here). Median of 5, IQR bars
+  (\code{build.csv}).}\label{fig:build}
+\end{figure}
+
+\Cref{fig:build} shows the construction cost per key. Every XOR build succeeded on its first seed
+(at most \csvq[0]{build}{filter=xor8,n=20000000}{tries_max} try at every size; \code{failed_builds}=\csvq[0]{build}{filter=xor8,n=20000000}{failed_builds}). The per-key build cost grows from \csvq[0]{build}{filter=xor8,n=1000000}{ns_median}\,ns at 1\,M to \csvq[0]{build}{filter=xor8,n=20000000}{ns_median}\,ns at 20\,M
+(XOR8), as the 16-byte-per-slot helper array leaves L3 and peeling turns into random DRAM accesses. The shape matches
+the hypothesis, but the level is about half the predicted 100--250\,ns: the three per-key slot updates are
+independent and overlap like lookups do. The width barely matters (XOR16: \csvq[0]{build}{filter=xor16,n=20000000}{ns_median}\,ns at 20\,M), because the
+\fp{} array is written only in the final reverse pass. Inserting keys one at a time into a dynamic filter is
+cheaper per key: \csvq[0]{build}{filter=bbloom,n=20000000}{ns_median}\,ns (blocked Bloom), \csvq[0]{build}{filter=bloom,n=20000000}{ns_median}\,ns (classic Bloom) and \csvq[0]{build}{filter=cuckoo8,n=20000000}{ns_median}\,ns (cuckoo8, load $\le0.6$) at 20\,M. A
+static XOR filter over 20\,M keys therefore takes \csvq[2]{build}{filter=xor8,n=20000000}{build_s_median}\,s to build, so rebuilding it after every update is
+practical only for batch updates. \Cref{sec:tradeoffs} turns this into a recommendation.
+

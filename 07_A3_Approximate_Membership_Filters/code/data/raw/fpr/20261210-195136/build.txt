@@ -1,0 +1,11 @@
+experiment: fpr
+timestamp:  20261210-195136
+git commit: 75bef005bd768d7fbec13871192fc6a8fb4904a4
+git dirty:  1 changed path(s) under code/
+src sha256: 90846eddc85c994338d6090fc2c5396115f1071f9cbeb62a57aa7e53268b37e5
+compiler:   cc (GCC) 16.2.1 20260810
+CFLAGS:     -std=gnu11 -O2 -g -Wall -Wextra -I../../00_common/code/include
+CPU_PIN=2 REPS=5 SEED=20261210 QUICK=0
+THP enabled: [always] madvise never
+perf_event_paranoid: 2
+governor: powersave no_turbo: 0 smt: 1

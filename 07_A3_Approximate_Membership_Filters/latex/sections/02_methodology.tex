@@ -1,0 +1,69 @@
+% !TeX root = ../main.tex
+\section{Methodology}\label{sec:method}
+\rubric{Experiment design}{35}{FPR, load-factor, negative-rate and size sweeps with fair parameters (with
+\cref{sec:space,sec:lookup,sec:insert}).}
+
+\newcommand{\acspinning}{single-threaded runs \code{--cpu 2} (\code{sched_setaffinity}); thread scaling on
+physical cores 1--8, plus SMT siblings 11--18 for 16 threads; CPUs 0/10 never used (development cores)}
+\input{../../00_common/latex/environment_table}
+
+\subsection{Platform constraints}
+The test machine (\cref{tab:environment}) is shared and we have no root access. The governor stays
+\code{powersave} (HWP, EPP \code{balance_performance}) with turbo \emph{on}, SMT is on, and THP is in
+\code{always} mode. We therefore do \emph{not} claim a fixed frequency. Instead we record what we got.
+Every lookup row stores its effective frequency, $\text{cycles:u}/t$, from an in-process counter group
+around the timed batch. All other invocations ran under
+\code{perf stat -e cycles:u,instructions:u,task-clock} (\code{perfstat.csv}). The median effective clock of
+the lookup batches was \csvq[2]{freq}{what=lookup}{ghz_median}\,GHz (IQR
+\csvq[2]{freq}{what=lookup}{ghz_q25}--\csvq[2]{freq}{what=lookup}{ghz_q75}), and
+\csvq[2]{freq}{what=all_perfstat}{ghz_min}--\csvq[2]{freq}{what=all_perfstat}{ghz_max}\,GHz averaged over
+whole invocations. Four agents shared the machine. All timed runs were serialised with one exclusive lock
+(\code{flock}), each held for at most \qty{15}{\minute}. Other development work (builds, unit tests) kept
+running on CPUs 0/10 during the measurements, which is a residual noise source next to turbo.
+\code{perf_event_paranoid}=2 restricts us to user-space counters (\code{:u}) on our own threads.
+We use groups of at most four events, so the NMI watchdog's counter does not force multiplexing; a
+multiplexed group is reported as missing, never scaled. There is no CUDA toolkit on the machine, so the
+optional GPU extension was skipped.
+
+\subsection{Workload and measurement}
+\begin{knobs}
+  Keys        & 64-bit, a bijective scramble of an index; positives use indices $<2^{63}$, negatives
+                $\ge2^{63}$, so they are disjoint by construction (\cref{sec:designs}); fresh keys and a
+                fresh hash seed per repetition in the FPR runs \\
+  Set sizes   & $n=1$, 5, 10\,M (required), plus 40\,M so that \emph{every} filter is far larger than the
+                \qty{20}{\mebi\byte} L3 \\
+  FPR         & $10^7$ negatives per filter and seed, 3 seeds: $3\times10^7$ probes, so even
+                $\varepsilon=2^{-16}$ sees about 460 false positives; pooled rate with a Wilson 95\,\%
+                interval \cite{wilson1927} \\
+  Lookups     & a pre-generated array of \num{8000000} queries per negative share (0, 50, 90\,\%): positives
+                drawn uniformly from the set, negatives from the negative stream, shuffled; one untimed
+                warm-up pass of every filter over every mix, then 5 repetitions with the filter order
+                rotated per repetition and the shares interleaved \\
+  Throughput  & \code{CLOCK_MONOTONIC_RAW} around the whole batch; one inlined query loop per filter type
+                (no indirect call per key); the hit count is consumed and checked ($\ge$ number of
+                positives, i.e.\ no false negatives) \\
+  Latency     & \code{lfence; rdtsc; lfence} $\to$ one lookup $\to$ \code{rdtscp; lfence} \cite{intel_sdm} around
+                each of the first \num{200000} queries of the mix, timed right after the batch (their lines were
+                last touched 8\,M lookups earlier, so at 40\,M keys they are no longer cached). The median empty-body cost (timer
+                overhead, \csvq{lookup}{n=1000000,filter=xor8,neg_share=0}{timer_ovh_cyc} TSC cycles
+                $=$ \csvratio[1]{lookup}{n=1000000,filter=xor8,neg_share=0}{timer_ovh_cyc}{lookup}{n=1000000,filter=xor8,neg_share=0}{tsc_ghz}\,ns)
+                is subtracted from each percentile; the TSC rate was measured against
+                \code{CLOCK_MONOTONIC_RAW} (\csvq[3]{lookup}{n=1000000,filter=xor8,neg_share=0}{tsc_ghz}\,GHz) \\
+  Counters    & \code{perf_event_open} group around each timed batch: cycles, instructions,
+                \code{LLC-load-misses}, \code{dTLB-load-misses} (a second run swaps the last two for
+                \code{branch-misses}, \code{L1-dcache-load-misses}); reported per lookup \\
+  Statistics  & median and IQR over repetitions (error bars); rates pooled over seeds \\
+  Build       & GCC~16.2.1 \code{-std=gnu11 -O2 -g -Wall -Wextra}, no \code{-march=native} \\
+\end{knobs}
+
+\paragraph{Fairness.} All filters see the same key set, query arrays and harness, and use the same hash
+function. Bloom filters are sized per FPR target. The fingerprint filters' FPR is fixed by their width
+(and, for cuckoo, the load), so the space--accuracy comparison (\cref{sec:space}) is made on the
+bits/entry--FPR plane rather than at equal settings. The lookup experiments use the 1\,\% Bloom filters and
+all six fingerprint filters. Their footprints differ by up to 3$\times$ (\cref{tab:lookup}), and that
+difference is part of what is being measured.
+
+\paragraph{Budget.} Each experiment held the lock once. The total timed time is in \cref{tab:raw-data}.
+We planned the sweeps for at most an hour; they actually held the lock for \csvq[1]{budget}{experiment=total}{minutes}\,min in total. Most cuts are in repetitions (3 seeds for FPR, 3 repetitions for
+the DRAM-sized cuckoo table). The DRAM-sized cuckoo fill stops at 97.5\,\% attempted load, because each
+failed insert there costs 500 DRAM-missing kicks.

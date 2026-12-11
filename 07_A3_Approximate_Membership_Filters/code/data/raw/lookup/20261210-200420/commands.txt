@@ -1,0 +1,1 @@
+/data/excalidev/repos/ACS-trackA/07_A3_Approximate_Membership_Filters/code/build/amqbench lookup --cpu 2 --n 1000000,5000000,10000000,40000000 --filters bbloom:0.01,bloom:0.01,xor8,xor12,xor16,cuckoo8,cuckoo12,cuckoo16 --shares 0,50,90 --reps 5 --queries 8000000 --lat-samples 200000 --seed 20261210 >> raw.csv

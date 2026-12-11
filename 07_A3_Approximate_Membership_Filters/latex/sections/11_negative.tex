@@ -1,0 +1,46 @@
+% !TeX root = ../main.tex
+\section{A Measured Negative Result: Bit-Packed XOR12}\label{sec:negative}
+\rubric{Analysis and insight}{30}{A measured negative/failure case.}
+
+\begin{hypothesis}
+  Bit-packing XOR12 (1.5 bytes per slot) instead of padding the 12-bit slots to 16 bits saves 25\,\% space, i.e.\
+  14.8 instead of 19.7 bits/entry. The extra shift-and-mask is a few instructions, so XOR12 should be at most
+  10\,\% slower than XOR16 in cache, and \emph{faster} in DRAM because a quarter fewer bytes compete for L3.
+\end{hypothesis}
+
+\begin{table}[tbp]
+  \centering\small
+  \caption{XOR12 (bit-packed) against XOR16 (aligned): ns per lookup at 50\,\% negatives (median of 5) and footprint
+  (\code{lookup.csv}).}\label{tab:negative}
+  \newcommand{\negrow}[1]{\num{#1} & \csvq[1]{lookup}{n=#1,filter=xor12,neg_share=50}{footprint_mib}
+    & \csvq[1]{lookup}{n=#1,filter=xor16,neg_share=50}{footprint_mib}
+    & \csvq[1]{lookup}{n=#1,filter=xor12,neg_share=50}{ns_median} & \csvq[1]{lookup}{n=#1,filter=xor16,neg_share=50}{ns_median}
+    & \csvratio[2]{lookup}{n=#1,filter=xor12,neg_share=50}{ns_median}{lookup}{n=#1,filter=xor16,neg_share=50}{ns_median}
+    & \csvq[2]{lookup}{n=#1,filter=xor12,neg_share=50}{llc_per_q} & \csvq[2]{lookup}{n=#1,filter=xor16,neg_share=50}{llc_per_q} \\}
+  \begin{tabular}{@{}rrrrrrrr@{}}
+    \toprule
+    & \multicolumn{2}{c}{MiB} & \multicolumn{3}{c}{ns / lookup} & \multicolumn{2}{c}{LLC misses / lookup} \\
+    \cmidrule(lr){2-3}\cmidrule(lr){4-6}\cmidrule(lr){7-8}
+    $n$ & XOR12 & XOR16 & XOR12 & XOR16 & ratio & XOR12 & XOR16 \\
+    \midrule
+    \negrow{1000000}\negrow{5000000}\negrow{10000000}\negrow{40000000}
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\Cref{tab:negative} refutes the hypothesis at three of the four sizes. In cache the packed layout is
+\csvratio[1]{lookup}{n=1000000,filter=xor12,neg_share=50}{ns_median}{lookup}{n=1000000,filter=xor16,neg_share=50}{ns_median}$\times$
+slower, because it executes \csvq{lookup}{n=1000000,filter=xor12,neg_share=50}{ins_per_q} instead of
+\csvq{lookup}{n=1000000,filter=xor16,neg_share=50}{ins_per_q} instructions per lookup (odd/even selects, shifts and
+masks on the critical path). At 40\,M it is
+\csvratio[1]{lookup}{n=40000000,filter=xor12,neg_share=50}{ns_median}{lookup}{n=40000000,filter=xor16,neg_share=50}{ns_median}$\times$
+slower although both incur nearly the same LLC misses per lookup. This is the window effect of \cref{sec:lookup}:
+more instructions per lookup leave fewer misses overlapped. The space saving pays off only at 10\,M keys. There
+XOR12's \csvq[0]{lookup}{n=10000000,filter=xor12,neg_share=50}{footprint_mib}\,MiB stays largely inside the 20\,MiB L3,
+while XOR16's \csvq[0]{lookup}{n=10000000,filter=xor16,neg_share=50}{footprint_mib}\,MiB does not
+(\csvq[2]{lookup}{n=10000000,filter=xor12,neg_share=50}{llc_per_q} vs
+\csvq[2]{lookup}{n=10000000,filter=xor16,neg_share=50}{llc_per_q} LLC misses per lookup). Bit-packing is a space
+optimisation that costs time, except at the one size where it changes which cache level holds the filter. Unless
+space is the binding constraint, XOR16 dominates XOR12: it is both more accurate and faster. A fused-segment
+layout (binary fuse filters \cite{graf2022binary}) would save more space with no packing cost; we did not
+implement it.

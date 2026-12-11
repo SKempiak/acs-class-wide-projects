@@ -1,0 +1,16 @@
+% !TeX root = ../main.tex
+\begin{abstract}
+We implement a blocked Bloom filter (with a classic Bloom filter for reference), a static XOR filter and a dynamic
+cuckoo filter (8/12/16-bit \fp{}s) in C behind one API, validate them (\csvq{tests}{}{unit_pass} unit tests,
+sanitizers, \csvq{validation}{}{probes} negative probes with zero false negatives), and measure space, accuracy,
+lookup throughput and tail latency, insert/delete/build cost, cache behaviour and thread scaling on a 10-core
+Intel desktop. All FPRs match their models to within
+\csvq[3]{validation}{}{ratio_min}--\csvq[3]{validation}{}{ratio_max}$\times$ once the blocked-Bloom model accounts for
+fill variance inside a block. XOR8 is the fastest lookup at every size
+(\csvq[1]{lookup}{n=40000000,filter=xor8,neg_share=50}{ns_median}\,ns at 40\,M keys). Contrary to our hypothesis, the
+one-cache-line blocked Bloom filter is
+\csvratio[1]{lookup}{n=40000000,filter=bbloom,neg_share=0}{ns_median}{lookup}{n=40000000,filter=xor8,neg_share=0}{ns_median}$\times$
+slower in DRAM: batch cost follows instructions per lookup, not lines touched. Cuckoo inserts fail first at load
+\csvq[3]{cuckoo_small_summary}{fbits=8}{first_fail_load}, and rollback keeps every failed insert lossless. A bug the
+AI shipped (weak bit-position remix) is reported with before/after numbers.
+\end{abstract}

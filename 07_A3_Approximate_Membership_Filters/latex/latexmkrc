@@ -1,0 +1,10 @@
+# latexmk settings for this report: run `latexmk` here, or `make a3` from the repo root.
+$pdf_mode = 1;        # pdflatex
+$out_dir = 'build';   # keep auxiliary files out of the source tree
+$bibtex_use = 2;      # run bibtex when the bibliography changes
+
+# Two bibliographies: the shared ../../00_common/latex/references.bib and this report's
+# local.bib. pdflatex runs from this dir while bibtex runs from build/, so give BIBINPUTS
+# absolute paths both can resolve; the trailing ':' keeps kpathsea's default path.
+use Cwd 'abs_path';
+$ENV{'BIBINPUTS'} = abs_path('../../00_common/latex') . ':' . abs_path('.') . ':';

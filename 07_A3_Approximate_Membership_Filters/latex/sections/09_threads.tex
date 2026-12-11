@@ -1,0 +1,75 @@
+% !TeX root = ../main.tex
+\section{Thread Scaling of Read-Only Lookups}\label{sec:threads}
+\rubric{Performance results}{40}{Thread scaling for read-only workloads (\enquote{if concurrency is implemented}).}
+
+After construction every filter is immutable, so concurrent lookups need no synchronisation: threads share the
+filter read-only and only write their own counters. This is race-free by construction, and it is the common deployment
+pattern (build or update, then publish).
+
+\begin{hypothesis}
+  Written before the run. Scaling is near-linear on 1--8 physical cores, since nothing is written and each core
+  brings its own L1/L2, its own fill buffers and its own out-of-order window. At 40\,M keys, 8 threads of XOR8
+  (3 lines per lookup at about $8\times45$\,M lookups/s, roughly 70\,GB/s of line traffic before L3 hits) approach
+  the about 47\,GB/s peak of two DDR4-2933 channels and should flatten. Sixteen threads (adding the SMT siblings)
+  gain 20--40\,\% for DRAM-bound lookups, because two windows per core keep more misses in flight, and little for
+  L3-resident ones.
+\end{hypothesis}
+
+\begin{knobs}
+  Varied & threads 1, 2, 4, 8 (physical cores 1..T) and 16 (cores 1--8 plus SMT siblings 11--18);
+           filters blocked Bloom 1\,\%, XOR8, XOR16, cuckoo8, cuckoo16; $n=1$, 10, 40\,M \\
+  Fixed  & 50\,\% negatives; \num{4000000} lookups per thread, each thread with its own query slice; per-thread
+           warm-up, then a barrier; aggregate = total lookups / slowest thread's time; 5 repetitions \\
+  Run    & \code{run.sh threads} \\
+\end{knobs}
+
+\begin{figure}[tbp]
+  \centering
+  \IfDataExists{threads}{%
+  \begin{tikzpicture}
+    \begin{groupplot}[group style={group size=3 by 1, horizontal sep=1.1cm}, acs, width=0.36\linewidth, height=0.36\linewidth,
+        xmode=log, log basis x=2, xtick={1,2,4,8,16}, xticklabels={1,2,4,8,16}, xlabel={threads},
+        ymode=log, log basis y=2, ymin=20, ymax=2600, every axis plot/.append style={thick, mark size=1.4pt}]
+      \nextgroupplot[title={$n=1$\,M}, ylabel={aggregate M lookups/s}]
+      \addplot+[lkBB, iqr bars] table[x=threads, y=mops_median, iqr of=mops, only if={n}{1000000}, only if={filter}{bbloom}] {data/threads.csv};
+      \addplot+[lkX8, iqr bars] table[x=threads, y=mops_median, iqr of=mops, only if={n}{1000000}, only if={filter}{xor8}] {data/threads.csv};
+      \addplot+[lkX16, iqr bars] table[x=threads, y=mops_median, iqr of=mops, only if={n}{1000000}, only if={filter}{xor16}] {data/threads.csv};
+      \addplot+[lkC8, iqr bars] table[x=threads, y=mops_median, iqr of=mops, only if={n}{1000000}, only if={filter}{cuckoo8}] {data/threads.csv};
+      \addplot+[lkC16, iqr bars] table[x=threads, y=mops_median, iqr of=mops, only if={n}{1000000}, only if={filter}{cuckoo16}] {data/threads.csv};
+      
+      \nextgroupplot[title={$n=10$\,M}]
+      \addplot+[lkBB, iqr bars] table[x=threads, y=mops_median, iqr of=mops, only if={n}{10000000}, only if={filter}{bbloom}] {data/threads.csv};
+      \addplot+[lkX8, iqr bars] table[x=threads, y=mops_median, iqr of=mops, only if={n}{10000000}, only if={filter}{xor8}] {data/threads.csv};
+      \addplot+[lkX16, iqr bars] table[x=threads, y=mops_median, iqr of=mops, only if={n}{10000000}, only if={filter}{xor16}] {data/threads.csv};
+      \addplot+[lkC8, iqr bars] table[x=threads, y=mops_median, iqr of=mops, only if={n}{10000000}, only if={filter}{cuckoo8}] {data/threads.csv};
+      \addplot+[lkC16, iqr bars] table[x=threads, y=mops_median, iqr of=mops, only if={n}{10000000}, only if={filter}{cuckoo16}] {data/threads.csv};
+      
+      \nextgroupplot[title={$n=40$\,M}, legend to name=thlegend, legend style={font=\scriptsize, legend columns=5}]
+      \addplot+[lkBB, iqr bars] table[x=threads, y=mops_median, iqr of=mops, only if={n}{40000000}, only if={filter}{bbloom}] {data/threads.csv};
+      \addplot+[lkX8, iqr bars] table[x=threads, y=mops_median, iqr of=mops, only if={n}{40000000}, only if={filter}{xor8}] {data/threads.csv};
+      \addplot+[lkX16, iqr bars] table[x=threads, y=mops_median, iqr of=mops, only if={n}{40000000}, only if={filter}{xor16}] {data/threads.csv};
+      \addplot+[lkC8, iqr bars] table[x=threads, y=mops_median, iqr of=mops, only if={n}{40000000}, only if={filter}{cuckoo8}] {data/threads.csv};
+      \addplot+[lkC16, iqr bars] table[x=threads, y=mops_median, iqr of=mops, only if={n}{40000000}, only if={filter}{cuckoo16}] {data/threads.csv};
+      
+      \legend{blocked Bloom, XOR8, XOR16, cuckoo8, cuckoo16}
+    \end{groupplot}
+  \end{tikzpicture}}
+  \par\smallskip\pgfplotslegendfromname{thlegend}
+  \caption{Read-only lookup throughput against threads (log--log; 50\,\% negatives; median of 5, IQR bars). 16 threads
+  use both SMT siblings of cores 1--8.}\label{fig:threads}
+\end{figure}
+
+\Cref{fig:threads} shows the result. In cache (1\,M) scaling is close to linear for blocked Bloom and cuckoo16
+(\csvq[1]{threads}{n=1000000,filter=bbloom,threads=8}{speedup}$\times$ and \csvq[1]{threads}{n=1000000,filter=cuckoo16,threads=8}{speedup}$\times$ at 8 threads). XOR8 reaches only \csvq[1]{threads}{n=1000000,filter=xor8,threads=8}{speedup}$\times$, but from the highest single-thread base
+(\csvq[0]{threads}{n=1000000,filter=xor8,threads=1}{mops_median}\,M lookups/s); plausibly a lone thread runs at a higher turbo bin than eight, which flatters single-thread baselines (not verified).
+With SMT the aggregate reaches \csvq[0]{threads}{n=1000000,filter=bbloom,threads=16}{mops_median}--\csvq[0]{threads}{n=1000000,filter=xor8,threads=16}{mops_median}\,M lookups/s at 16 threads (blocked Bloom to XOR8), a larger SMT gain than the hypothesis expected for L3-resident data.
+
+At 40\,M the picture changes as predicted. XOR8 flattens at \csvq[1]{threads}{n=40000000,filter=xor8,threads=8}{speedup}$\times$ on 8 cores, where its line traffic (3 lines per
+lookup, an upper bound since some hit L3) is about \csvq[0]{threads}{n=40000000,filter=xor8,threads=8}{line_gbs}\,GB/s; XOR16 stops at \csvq[0]{threads}{n=40000000,filter=xor16,threads=8}{line_gbs}\,GB/s and cuckoo at
+\csvq[0]{threads}{n=40000000,filter=cuckoo16,threads=8}{line_gbs}--\csvq[0]{threads}{n=40000000,filter=cuckoo8,threads=8}{line_gbs}\,GB/s, well below the 47\,GB/s peak but typical for random line accesses. Blocked Bloom, which moves one
+line per lookup, keeps scaling (\csvq[1]{threads}{n=40000000,filter=bbloom,threads=8}{speedup}$\times$ on 8 cores, \csvq[0]{threads}{n=40000000,filter=bbloom,threads=16}{mops_median}\,M lookups/s at 16 threads) and becomes the fastest
+filter at 16 threads (XOR8: \csvq[0]{threads}{n=40000000,filter=xor8,threads=16}{mops_median}\,M lookups/s). So the one-line design, which lost the single-thread race in
+\cref{sec:lookup}, wins once memory bandwidth rather than the out-of-order window is the bottleneck. The 16-thread
+points at 40\,M are noisy (XOR16 drops, cuckoo8 is flat). The machine was shared and the SMT siblings compete for
+fill buffers, so we treat the SMT part of the hypothesis as not confirmed.
+

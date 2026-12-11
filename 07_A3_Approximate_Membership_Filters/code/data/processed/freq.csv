@@ -1,0 +1,3 @@
+what,count,ghz_median,ghz_q25,ghz_q75,ghz_min,ghz_max
+lookup,672,4.8147,4.68,4.8755,2.8112,4.969
+all_perfstat,9,4.491624,4.42496,4.584022,3.890352,4.692191

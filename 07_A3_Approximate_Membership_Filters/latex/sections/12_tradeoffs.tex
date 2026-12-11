@@ -1,0 +1,45 @@
+% !TeX root = ../main.tex
+\section{Static versus Dynamic: Trade-offs and Recommendations}\label{sec:tradeoffs}
+\rubric{Analysis and insight}{30}{Static vs.\ dynamic trade-offs, load-factor effects, evictions and cache behaviour,
+tied together.}
+
+\newcommand{\cheap}[2]{\csvq[2]{fpr}{id=#1,n_nominal=10000000}{bits_per_entry} b, \csvqp[#2]{fpr}{id=#1,n_nominal=10000000}{fpr}\,\%}
+\begin{table}[tbp]
+  \centering\small
+  \caption{Which configuration meets each target, and at what space ($n=10$\,M, measured; \enquote{b} = bits/entry,
+  then the achieved FPR). Cuckoo assumes a table filled to 0.95; at the power-of-two sizes of a fixed $n$ it costs up to
+  2$\times$ more space.}\label{tab:tradeoffs}
+  \begin{tabularx}{\linewidth}{@{}lXXX@{}}
+    \toprule
+    Target & Bloom (blocked / classic) & XOR (static) & Cuckoo (dynamic, load 0.95) \\
+    \midrule
+    5\,\%   & \cheap{bbloom:0.05}{2} / \cheap{bloom:0.05}{2} & XOR8: \cheap{xor8}{2} (overshoots) & cuckoo8: \cheap{cuckoo8at95}{2} \\
+    1\,\%   & \cheap{bbloom:0.01}{2} / \cheap{bloom:0.01}{2} & XOR8: \cheap{xor8}{2} & cuckoo12: \cheap{cuckoo12at95}{3} (cuckoo8 misses) \\
+    0.1\,\% & \cheap{bbloom:0.001}{3} / \cheap{bloom:0.001}{3} & XOR12: \cheap{xor12}{4} & cuckoo16: \cheap{cuckoo16at95}{4} (cuckoo12 just misses: \csvqp[3]{fpr}{id=cuckoo12at95,n_nominal=10000000}{fpr}\,\%) \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\paragraph{Static (XOR).} If the set is known up front, XOR wins on every axis we measured except construction:
+the lowest achieved FPR per bit at 1\,\% and below (\cref{fig:space,tab:tradeoffs}), the fastest lookups in and out of cache
+(XOR8: \csvq[1]{lookup}{n=1000000,filter=xor8,neg_share=50}{ns_median}\,ns at 1\,M, \csvq[1]{lookup}{n=40000000,filter=xor8,neg_share=50}{ns_median}\,ns at 40\,M, 50\,\% negatives), flat cost across negative shares, and no failure mode at
+query time. The price is a build at \csvq[0]{build}{filter=xor8,n=20000000}{ns_median}\,ns/key (20\,M) and a full rebuild for any change. Use XOR8 for 1\,\%-class
+targets, and XOR16 rather than the packed XOR12 unless space is binding (\cref{sec:negative}).
+
+\paragraph{Dynamic (cuckoo).} If keys arrive and leave, the cuckoo filter is the only design here that supports
+delete. Its accuracy depends on the load and its space on the power-of-two rounding. Provisioned for a known maximum
+and run at $\alpha\approx0.5$, insert stays cheap (\csvq[0]{cuckoo_small}{phase=insert,fbits=8,step=20}{ns_median}\,ns in L3) and the FPR is half that at 0.95, but the space
+doubles. Above $\alpha\approx0.9$ an insert costs an order of magnitude more (\cref{fig:cuckoo-insert}), and failures
+start past 0.95. Deleting a non-member can remove another key's \fp{} with probability $\approx\varepsilon$, so the
+application must delete only keys it inserted.
+
+\paragraph{Blocked Bloom.} Insert-only, never fails, sized to any target, the cheapest insert (\csvq[1]{build}{filter=bbloom,n=1000000}{ns_median}\,ns/key at 1\,M),
+and the fewest LLC misses per lookup. But it needs more bits than XOR below 1\,\% (\cref{tab:tradeoffs}), mispredicts
+on mixed workloads in cache and, against our expectation, is not faster than XOR in DRAM because its lookup code is
+long (\cref{sec:lookup}). It is the right choice when the set only grows and no delete is needed.
+
+\paragraph{Limitations.} One machine, one compiler, turbo on and a shared host (effective clock recorded, not fixed);
+64-bit integer keys only; no SIMD lookups or split-block Bloom; the refresh and window explanations in
+\cref{sec:lookup,sec:cache} are plausible but untested. There is no CUDA toolkit on the machine, so the optional GPU
+extension was skipped.
+

@@ -1,0 +1,155 @@
+% !TeX root = ../main.tex
+\section{Space versus Accuracy}\label{sec:space}
+\rubric{Performance results / Analysis}{40 / 30}{Measured bits/entry vs achieved FPR on an independent negative
+set, at 5/1/0.1\,\% targets and 8/12/16-bit fingerprints, against theory.}
+
+\begin{hypothesis}
+  From the models of \cref{sec:designs}, computed by the sizing code before the run. (1)~Every measured FPR is within a
+  few percent of its model. (2)~Blocked Bloom needs $+0.08/+0.3/+1.1$ bits/entry over classic at 5/1/0.1\,\%; at equal
+  bits its FPR is 1.0--1.2$\times$ higher at 4--10 bits and 2--4$\times$ at 18--22. (3)~Fingerprint filters have fixed
+  price points: XOR8 9.84 bits at 0.39\,\%, XOR12 14.8 bits at 0.024\,\%; cuckoo at $\alpha=0.95$: cuckoo8 2.9\,\% (meets
+  only 5\,\%), cuckoo12 0.18\,\% (just misses 0.1\,\%). (4)~Power-of-two cuckoo tables holding exactly 1--10\,M keys are
+  48--60\,\% full and spend up to 2$\times$ the bits.
+\end{hypothesis}
+
+\begin{knobs}
+  Varied & Bloom target 5/1/0.1\,\% (blocked and classic); XOR and cuckoo $f=8,12,16$; cuckoo with exactly $n$ keys
+           (power-of-two table) and filled to load 0.95; $n=1,5,10$\,M; Bloom sweep $b=4,6,\dots,22$ bits/key at $n=1$\,M \\
+  Fixed  & $10^7$ disjoint negatives per configuration and seed, 3 seeds (fresh keys and hash seed each) \\
+  Metric & allocated bits/entry; pooled FPR with Wilson 95\,\% CI \\
+  Run    & \code{run.sh fpr} (\code{data/raw/fpr/}, \cref{tab:raw-data}) \\
+\end{knobs}
+
+\begin{figure}[tbp]
+  \centering
+  \IfDataExists{fpr}{%
+  \begin{tikzpicture}
+    \begin{semilogyaxis}[acs, height=0.46\linewidth, xlabel={allocated bits per entry}, ylabel={false-positive rate},
+        xmin=4, xmax=34, ymin=4e-6, ymax=0.3,
+        legend pos=outer north east, legend style={font=\scriptsize}, width=0.72\linewidth]
+      \addplot[black, thick] table[x=bits, y=bloom_fpr] {data/theory.csv};
+      \addlegendentry{classic Bloom, model}
+      \addplot[blue, thick, dashed] table[x=bits, y=bbloom_fpr] {data/theory.csv};
+      \addlegendentry{blocked Bloom, model}
+      \addplot[red!70!black, thick, dotted] table[x=bits, y=xor_fpr] {data/theory.csv};
+      \addlegendentry{XOR, $2^{-b/1.23}$}
+      \addplot[green!50!black, thick, dashdotted] table[x=bits, y=cuckoo95_fpr] {data/theory.csv};
+      \addlegendentry{cuckoo $\alpha{=}0.95$, $8\alpha2^{-\alpha b}$}
+      \addplot[only marks, mark=*, mark size=1.8pt, black] table[x=bits_per_entry, y=fpr, only if={n_nominal}{10000000}, only if={group}{bloom}] {data/fpr.csv};
+      \addlegendentry{classic Bloom (5/1/0.1\,\%)}
+      \addplot[only marks, mark=square*, mark size=1.8pt, blue] table[x=bits_per_entry, y=fpr, only if={n_nominal}{10000000}, only if={group}{bbloom}] {data/fpr.csv};
+      \addlegendentry{blocked Bloom (5/1/0.1\,\%)}
+      \addplot[only marks, mark=triangle*, mark size=2.4pt, red!70!black] table[x=bits_per_entry, y=fpr, only if={n_nominal}{10000000}, only if={group}{xor}] {data/fpr.csv};
+      \addlegendentry{XOR8/12/16}
+      \addplot[only marks, mark=diamond*, mark size=2.4pt, green!50!black] table[x=bits_per_entry, y=fpr, only if={n_nominal}{10000000}, only if={group}{cuckoo95}] {data/fpr.csv};
+      \addlegendentry{cuckoo8/12/16, $\alpha{=}0.95$}
+      \addplot[only marks, mark=diamond, mark size=2.4pt, green!50!black] table[x=bits_per_entry, y=fpr, only if={n_nominal}{10000000}, only if={group}{cuckoo}] {data/fpr.csv};
+      \addlegendentry{cuckoo8/12/16, $n{=}10$\,M ($\alpha{=}0.60$)}
+      \draw[black!40, densely dashed] (axis cs:4,0.05) -- (axis cs:34,0.05) node[pos=0.97, above, font=\scriptsize]{5\,\%};
+      \draw[black!40, densely dashed] (axis cs:4,0.01) -- (axis cs:34,0.01) node[pos=0.97, above, font=\scriptsize]{1\,\%};
+      \draw[black!40, densely dashed] (axis cs:4,0.001) -- (axis cs:34,0.001) node[pos=0.97, above, font=\scriptsize]{0.1\,\%};
+    \end{semilogyaxis}
+  \end{tikzpicture}}
+  \caption{Achieved FPR against measured bits/entry at $n=10$\,M, each point pooling $3\times10^7$ negatives (Wilson
+  95\,\% intervals are smaller than the markers), with the model curves. Lower-left is better. The 1 and 5\,M points
+  coincide with these to within their intervals (\code{fpr.csv}).}\label{fig:space}
+\end{figure}
+
+\newcommand{\fprrow}[3][3]{#3 & \csvq[2]{fpr}{id=#2,n_nominal=10000000}{bits_per_entry}
+  & \csvq[2]{fpr}{id=#2,n_nominal=10000000}{load}
+  & \csvfpr[#1]{fpr}{id=#2,n_nominal=10000000}
+  & \csvqp[#1]{fpr}{id=#2,n_nominal=10000000}{theory_fpr}
+  & \csvq[3]{fpr}{id=#2,n_nominal=10000000}{meas_over_theory} \\}
+\begin{table}[tbp]
+  \centering\small
+  \caption{Space and accuracy at $n=10$\,M (3 seeds, $3\times10^7$ negatives each; FPR in \% with Wilson 95\,\% CI).
+  \enquote{Load} is the fraction of bits set (Bloom), $n/\text{slots}$ (XOR) or occupied slots (cuckoo).}\label{tab:space}
+  \begin{tabular}{@{}lrrlrr@{}}
+    \toprule
+    Filter & bits/entry & load & FPR [\%] (95\,\% CI) & model [\%] & meas./model \\
+    \midrule
+    \fprrow[2]{bbloom:0.05}{blocked Bloom, 5\,\%}
+    \fprrow{bbloom:0.01}{blocked Bloom, 1\,\%}
+    \fprrow{bbloom:0.001}{blocked Bloom, 0.1\,\%}
+    \fprrow[2]{bloom:0.05}{classic Bloom, 5\,\%}
+    \fprrow{bloom:0.01}{classic Bloom, 1\,\%}
+    \fprrow{bloom:0.001}{classic Bloom, 0.1\,\%}
+    \midrule
+    \fprrow{xor8}{XOR8}
+    \fprrow[4]{xor12}{XOR12 (packed)}
+    \fprrow[5]{xor16}{XOR16}
+    \midrule
+    \fprrow{cuckoo8}{cuckoo8, $n$ keys}
+    \fprrow{cuckoo12}{cuckoo12, $n$ keys}
+    \fprrow[4]{cuckoo16}{cuckoo16, $n$ keys}
+    \fprrow{cuckoo8at95}{cuckoo8, load 0.95}
+    \fprrow{cuckoo12at95}{cuckoo12, load 0.95}
+    \fprrow[4]{cuckoo16at95}{cuckoo16, load 0.95}
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Results}
+\Cref{fig:space,tab:space} show the measurements. Three findings stand out.
+
+\paragraph{The models hold, once the blocked-Bloom model is made exact.} Over all 45 configurations the
+measured/model ratio is \csvq[3]{validation}{}{ratio_min}--\csvq[3]{validation}{}{ratio_max}
+(\cref{sec:validation}). The only systematic deviation was the blocked Bloom filter, which ran
+\csvq[3]{bbloom_exact}{spec=bbloom:0.05,n_nominal=10000000}{meas_over_model},
+\csvq[3]{bbloom_exact}{spec=bbloom:0.01,n_nominal=10000000}{meas_over_model} and
+\csvq[3]{bbloom_exact}{spec=bbloom:0.001,n_nominal=5000000}{meas_over_model}$\times$ the Poisson model of
+\cref{eq:bloom} (5\,\%, 1\,\% at 10\,M and 0.1\,\% at 5\,M; at 0.1\,\% the interval excludes the model at 1 and 5\,M).
+The model uses the $k$-th power of the \emph{expected} block fill, whereas the true probability is
+$\mathbb{E}[(X/512)^k]$ for $X$ set bits, which is larger by Jensen's inequality and not negligibly so with only 512
+bits per block. Computing $\mathbb{E}[(X/512)^k]$ exactly from the occupancy distribution
+(\code{process.py}) raises the model by \csvq[3]{bbloom_exact}{spec=bbloom:0.05,n_nominal=10000000}{exact_over_model},
+\csvq[3]{bbloom_exact}{spec=bbloom:0.01,n_nominal=10000000}{exact_over_model} and
+\csvq[3]{bbloom_exact}{spec=bbloom:0.001,n_nominal=10000000}{exact_over_model}$\times$. The measured/exact ratios
+at 10\,M are then \csvq[3]{bbloom_exact}{spec=bbloom:0.05,n_nominal=10000000}{meas_over_exact},
+\csvq[3]{bbloom_exact}{spec=bbloom:0.01,n_nominal=10000000}{meas_over_exact} and
+\csvq[3]{bbloom_exact}{spec=bbloom:0.001,n_nominal=10000000}{meas_over_exact}. Hypothesis (1) holds for all filters, for blocked Bloom only
+once this second-order effect is included; our sizing misses the 0.1\,\% target by about 2\,\%.
+
+\paragraph{Blocking costs space, increasingly so at tight targets.} At the same target the blocked filter needs
+\csvratio[3]{fpr}{spec=bbloom:0.001,n_nominal=10000000}{bits_per_entry}{fpr}{spec=bloom:0.001,n_nominal=10000000}{bits_per_entry}$\times$
+the bits of the classic filter at 0.1\,\% (\cref{sec:designs}), but only
+\csvratio[3]{fpr}{spec=bbloom:0.05,n_nominal=10000000}{bits_per_entry}{fpr}{spec=bloom:0.05,n_nominal=10000000}{bits_per_entry}$\times$
+at 5\,\%. At equal bits/entry (\cref{fig:penalty}) its FPR is
+\csvq[2]{bloom_penalty}{bits=4}{penalty_meas}$\times$ the classic one at 4 bits/key,
+\csvq[2]{bloom_penalty}{bits=10}{penalty_meas}$\times$ at 10, and \csvq[2]{bloom_penalty}{bits=22}{penalty_meas}$\times$
+at 22, tracking the model ratio (\csvq[2]{bloom_penalty}{bits=22}{penalty_theory}$\times$ at 22). With more bits per
+key, fewer keys share a block ($512/b$), so the relative spread of block loads, $1/\sqrt{512/b}$, grows. Since FPR is
+steeply convex in the load, the overloaded blocks dominate. The hypothesis is confirmed.
+
+\paragraph{Fingerprint filters: fixed price points.} XOR$f$ spends $1.23f$ bits/entry, independent of $n$. This is the
+best bits-per-accuracy of anything we measured for $\varepsilon\le1\,\%$: XOR8 at
+\csvq[2]{fpr}{id=xor8,n_nominal=10000000}{bits_per_entry} bits gives \csvqp[2]{fpr}{id=xor8,n_nominal=10000000}{fpr}\,\%,
+against 1\,\% for the blocked Bloom filter at \csvq[2]{fpr}{spec=bbloom:0.01,n_nominal=10000000}{bits_per_entry} bits.
+Its overhead over the $\log_2(1/\varepsilon)$ lower bound is the 23\,\% of slack in the peeling construction, against
+44\,\% ($1/\ln2$) for an ideal Bloom filter. A full cuckoo filter is the most compact at $f=12$
+(\csvq[2]{fpr}{id=cuckoo12at95,n_nominal=10000000}{bits_per_entry} bits for
+\csvqp[3]{fpr}{id=cuckoo12at95,n_nominal=10000000}{fpr}\,\%), because its load approaches 1 where XOR's is fixed
+at 0.81. But it pays $8\alpha$ \fp{} comparisons per query, so its FPR is $8\alpha$ times that of an XOR filter with
+the same $f$. Cuckoo8, even full, only reaches \csvqp[2]{fpr}{id=cuckoo8at95,n_nominal=10000000}{fpr}\,\%, so it
+meets the 5\,\% target but not 1\,\%. The power-of-two table is the hidden cost. Holding exactly 10\,M keys, cuckoo8
+occupies \csvq[2]{fpr}{id=cuckoo8,n_nominal=10000000}{bits_per_entry} bits/entry at load
+\csvq[3]{fpr}{id=cuckoo8,n_nominal=10000000}{load}, and \csvq[2]{fpr}{id=cuckoo8,n_nominal=1000000}{bits_per_entry}
+at 1\,M keys (load \csvq[3]{fpr}{id=cuckoo8,n_nominal=1000000}{load}). Most of the space is spent on a lower FPR
+that nobody asked for. All parts of the hypothesis are confirmed; target reachability is summarised in
+\cref{tab:tradeoffs} (\cref{sec:tradeoffs}).
+
+\begin{figure}[tbp]
+  \centering
+  \IfDataExists{bloom_penalty}{%
+  \begin{tikzpicture}
+    \begin{axis}[acs, height=0.28\linewidth, width=0.7\linewidth, xlabel={bits per key $b$ (optimal $k$ for each variant)},
+        ylabel={$\varepsilon_\text{blocked}/\varepsilon_\text{classic}$}, legend pos=north west, ymin=0.9]
+      \addplot[blue, mark=square*, mark size=1.5pt] table[x=bits, y=penalty_meas] {data/bloom_penalty.csv};
+      \addlegendentry{measured ($n=1$\,M, $3\times10^7$ negatives per point)}
+      \addplot[black, dashed, mark=none] table[x=bits, y=penalty_theory] {data/bloom_penalty.csv};
+      \addlegendentry{model ratio (\cref{eq:bloom})}
+    \end{axis}
+  \end{tikzpicture}}
+  \caption{Accuracy cost of blocking at equal space: blocked over classic FPR, both at their own optimal $k$
+  (\code{bloom_penalty.csv}).}\label{fig:penalty}
+\end{figure}

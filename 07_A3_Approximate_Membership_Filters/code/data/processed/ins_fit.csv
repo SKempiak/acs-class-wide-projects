@@ -1,0 +1,3 @@
+set,points,slope_ns_per_ins,intercept_ns,r
+all,24,0.2951359,13.2841,0.8066056
+no_bloom,21,0.272709,13.57723,0.8594114

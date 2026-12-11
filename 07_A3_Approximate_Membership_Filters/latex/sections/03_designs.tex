@@ -1,0 +1,91 @@
+% !TeX root = ../main.tex
+\section{Filter Designs}\label{sec:designs}
+\rubric{Implementation}{60}{Blocked Bloom plus two advanced filters (XOR, cuckoo) with a correct common API and
+validation (with \cref{sec:validation}).}
+
+All filters live in \code{src/amq.h}/\code{src/amq.c} behind one API over 64-bit keys:
+\code{amq_create(cfg, keys, n)} (XOR: static peeling build, re-seeded on failure, \code{NULL} after
+\code{max_tries}=100; Bloom/cuckoo: allocate and insert every key), \code{amq_insert} (cuckoo: false after 500 kicks,
+with the table bit-identical to before the call; XOR: false, static), \code{amq_query} (never a false negative),
+\code{amq_delete} (cuckoo only; $-1$ for Bloom and XOR), and \code{amq_bits_per_entry}/\code{amq_stats} (bytes,
+\emph{allocated} bits/entry including padding, load, $k$, $f$, evictions, failures, build tries and time, model FPR).
+The hot query paths are \code{static inline}, so benchmark loops make no indirect call per key. Every filter array
+is \code{mmap}ed 2\,MiB-aligned, so huge pages can be requested or refused per array and checked in
+\code{/proc/self/smaps}.
+
+\subsection{One hash per key, and how each filter splits it}
+Each key is hashed once, $h=\mathrm{fmix64}(x\oplus s)$, where fmix64 is the MurmurHash3 64-bit finalizer
+\cite{appleby_murmur3} and $s=\mathrm{splitmix64}(\text{seed})$. The finalizer is a full-avalanche bijection, so
+non-overlapping bit fields behave as independent uniform variables; each filter takes disjoint fields. Ranges are reduced with Lemire's multiply-shift, $\lfloor x\cdot r/2^{32}\rfloor$
+\cite{lemire2019fastrange}.
+\begin{itemize}[nosep]
+  \item \textbf{Blocked Bloom:} block $=\text{reduce}(h_{63..32})$. Bit positions are 9-bit chunks of
+        $w_r=\mathrm{fmix64}((h\oplus c)+r\varphi)$, seven per word, with $r=0,1,\dots$ for $k>7$.
+  \item \textbf{Cuckoo:} bucket $i_1=h_{63..32}\bmod 2^{m}$; \fp{} $=h_{f-1..0}$ (0 is mapped to 1 because 0
+        marks an empty slot); $i_2=i_1\oplus(\mathrm{fmix64}(\text{fp})\bmod 2^m)$.
+  \item \textbf{XOR:} the reference construction \cite{graf2020xor}: the three slots are reductions of the low
+        32 bits of $h$, $\mathrm{rotl}(h,21)$ and $\mathrm{rotl}(h,42)$ into the three segments, and the \fp{} is
+        $(h\oplus h{\gg}32)$ truncated to $f$ bits.
+\end{itemize}
+Test keys are a different bijective scramble (Stafford's mix13) of an index; positives use indices below $2^{63}$
+and negatives indices above, so the sets are disjoint \emph{by construction} (\code{make test} still checks this by
+sort-merging $2\times10^6$ keys of each). \Cref{sec:pitfall} shows what happens when the independence rules are
+broken.
+
+\subsection{Blocked Bloom filter (baseline) and classic Bloom filter}
+A blocked Bloom filter \cite{putze2009cache} hashes each key to one 64-byte, cache-line-aligned block of
+eight 64-bit words and sets $k$ bits inside that block, so a lookup touches exactly one cache line. A query
+\emph{returns at the first zero bit}. The cost is accuracy. Block loads are Poisson with mean $\lambda=512/b$ keys ($b$ = bits/entry),
+and over-full blocks have a high local FPR that the average does not recover:
+\begin{equation}
+  \varepsilon_\text{blocked}(b,k)=\sum_{j\ge0}\frac{e^{-\lambda}\lambda^j}{j!}\Bigl(1-\bigl(1-\tfrac1{512}\bigr)^{kj}\Bigr)^{k}
+  \quad\text{vs.}\quad \varepsilon_\text{classic}(b,k)=\bigl(1-e^{-k/b}\bigr)^k .\label{eq:bloom}
+\end{equation}
+We size the filter from this model: the smallest $b$ (step 0.01) with
+$\min_k\varepsilon_\text{blocked}(b,k)\le\varepsilon^*$, with that $k$, which is \emph{smaller} than the classic $b\ln2$. For the 5/1/0.1\,\% targets this gives
+$b=\csvq[2]{fpr}{spec=bbloom:0.05,n_nominal=10000000}{bits_per_entry}/\csvq[2]{fpr}{spec=bbloom:0.01,n_nominal=10000000}{bits_per_entry}/\csvq[2]{fpr}{spec=bbloom:0.001,n_nominal=10000000}{bits_per_entry}$
+with $k=\csvq{fpr}{spec=bbloom:0.05,n_nominal=10000000}{k}/\csvq{fpr}{spec=bbloom:0.01,n_nominal=10000000}{k}/\csvq{fpr}{spec=bbloom:0.001,n_nominal=10000000}{k}$,
+against $b=\csvq[2]{fpr}{spec=bloom:0.05,n_nominal=10000000}{bits_per_entry}/\csvq[2]{fpr}{spec=bloom:0.01,n_nominal=10000000}{bits_per_entry}/\csvq[2]{fpr}{spec=bloom:0.001,n_nominal=10000000}{bits_per_entry}$,
+$k=\csvq{fpr}{spec=bloom:0.05,n_nominal=10000000}{k}/\csvq{fpr}{spec=bloom:0.01,n_nominal=10000000}{k}/\csvq{fpr}{spec=bloom:0.001,n_nominal=10000000}{k}$
+for the classic filter, which uses $m=\lceil bn\rceil$ bits, $k=\mathrm{round}(b\ln2)$ and double hashing
+\cite{kirsch2008less}, with $k$ probes in $k$ different lines (also exiting early). Neither supports delete.
+
+
+\subsection{XOR filter (static)}
+The 3-wise XOR filter \cite{graf2020xor} stores an array $B$ of $c=\lfloor1.23n\rfloor+32$ (rounded down to a
+multiple of 3) $f$-bit \fp{}s in three equal segments. It answers \enquote{maybe} iff
+$\text{fp}(x)=B[h_0(x)]\oplus B[h_1(x)]\oplus B[h_2(x)]$, so a stored key always matches and a non-member
+matches with probability $2^{-f}$. A query is three independent loads.
+\begin{itemize}[nosep]
+  \item \textbf{Build (peeling).} For each slot we keep the count of keys hashing to it and the XOR of their
+        64-bit hashes (16 bytes per slot). Slots with count 1 are peeled (the XOR field \emph{is} the
+        only key's hash), the key is pushed on a stack and removed from its other slots; $B$ is then filled in reverse
+        order. If a 2-core remains we re-seed and retry (\code{build_tries}); duplicate keys make every try fail.
+        Both failure paths are exercised in \code{make test}.
+  \item \textbf{Fingerprint storage.} $f=8$: \code{uint8_t}; $f=16$: \code{uint16_t}; $f=12$: \emph{bit-packed},
+        1.5 bytes per slot, read as an unaligned 16-bit load shifted by 0 or 4 bits (14.8 bits/entry).
+\end{itemize}
+
+\subsection{Cuckoo filter (dynamic)}
+The cuckoo filter \cite{fan2014cuckoo} stores one $f$-bit \fp{} per key in one of the key's two candidate
+buckets of $b=4$ slots. Partial-key cuckoo hashing computes the alternate bucket from the \emph{\fp{} alone},
+$i_2=i_1\oplus\text{hash}(\text{fp})$. This is an involution only if the bucket count is a \textbf{power of
+two}, so the table size is rounded up to one. For the fixed set sizes of \cref{sec:lookup} the load is then
+$\alpha=n/(4\cdot2^m)=0.477$ at 1\,M keys and 0.596 at 5, 10 and 40\,M keys. \Cref{sec:space} also measures
+tables filled to $\alpha=0.95$.
+\begin{itemize}[nosep]
+  \item \textbf{Layout.} A bucket is four packed lanes in 4, 6 or 8 bytes ($f$=8, 12, 16), read with one
+        unaligned 8-byte load and masked.   \item \textbf{Query.} The query loads both buckets unconditionally (always two probes) and tests for a lane
+        equal to fp with a SWAR zero-lane test, $((x-\mathbf{1})\wedge\lnot x\wedge\mathbf{h})\ne0$ with
+        $x=w\oplus\text{fp}\cdot\mathbf{1}$, exact for existence (tested against a naive loop); no branch depends on the result.
+  \item \textbf{Insert.} Try $i_1$, then $i_2$. Otherwise evict a random slot's \fp{} from a random one of the
+        two buckets, move it to its alternate bucket, and repeat up to 500 kicks. Every swap is logged. If the
+        kicks run out, the log is \textbf{undone in reverse}: the table is restored bit-for-bit and insert
+        returns false, so no stored \fp{} is ever lost. (A naive version drops the last victim instead, \cref{sec:pitfall}.)
+  \item \textbf{Delete semantics.} \code{delete(x)} removes one matching \fp{} from $i_1$ or $i_2$. It is
+        defined only for inserted keys \cite{fan2014cuckoo}: for a non-member whose \fp{} collides (probability
+        $\approx\varepsilon$) it removes \emph{another} key's \fp{}. A key may be stored up to $2b=8$ times (multiset).
+\end{itemize}
+The model FPR at load $\alpha$ is $1-(1-1/(2^f-1))^{8\alpha}\approx8\alpha/2^f$, since a negative compares
+against $2b\alpha=8\alpha$ stored \fp{}s on average. Bits/entry are $4f\cdot2^m/n=f/\alpha$ (plus 8 bytes of
+padding).

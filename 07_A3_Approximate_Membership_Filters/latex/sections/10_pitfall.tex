@@ -1,0 +1,128 @@
+% !TeX root = ../main.tex
+\section{Pitfalls: Plausible but Wrong}\label{sec:pitfall}
+\rubric{Reproducibility and AI-use / Analysis}{15 / 30}{A subtle correctness issue, FPR-validation pitfall or
+measurement artifact, ideally one actually hit, with before/after numbers.}
+
+We measured four traps. The first is a bug the AI shipped in its first implementation and caught only through the
+FPR check. The other three are classic mistakes, kept behind flags (\code{/weak}, \code{/corr},
+\code{AMQ_CF_LOSE_VICTIM}) or as an alternative timer so that they can be measured against the correct version on
+identical keys.
+
+\begin{hypothesis}
+  (1)~\emph{Weak remix} ($k=9$ at 0.1\,\%: positions 8--9 take one of two patterns): FPR about $+25\,\%$ at 0.1\,\%, no
+  change at 1\,\% ($k\le7$), no false negatives. (2)~\emph{Correlated cuckoo bits}: all keys in a bucket share one \fp{},
+  so the FPR approaches the fraction of non-empty buckets and inserts fail early. (3)~\emph{Lost victim}: about one
+  false negative per failed insert, among keys reported as stored. (4)~\emph{Timer overhead}: a fenced \code{rdtscp}
+  pair costs about 10\,ns, \code{clock_gettime} more; 30--60\,\% of an L3-resident lookup's raw reading.
+\end{hypothesis}
+
+\subsection{The remix bug we shipped (before/after)}
+Bit positions are 9-bit chunks of a 64-bit word, seven per word. The first version derived word 2 as
+\code{fmix64(x + C)} from the \emph{exhausted} word $x$, which after seven \code{>>= 9} shifts holds a single bit.
+Every key therefore got one of two patterns for positions 8 to $k$. Nothing crashed, no false negative appeared, and
+the 5\,\% and 1\,\% filters ($k\le7$) were unaffected. The only symptom was an FPR above the model at the tightest
+target, which our first, too-loose test band (model $\times1.35+5\sigma$) accepted. The fix derives word $r$ as
+$\mathrm{fmix64}((h\oplus c)+r\varphi)$ from the key hash.
+
+\newcommand{\pitrow}[3]{#3 & \csvq[2]{pitfall_fpr}{spec=#1,n=#2}{bits_per_entry} & \csvq{pitfall_fpr}{spec=#1,n=#2}{k}
+  & \csvq[3]{pitfall_fpr}{spec=#1,n=#2}{load_or_bitsset}
+  & \csvfpr[4]{pitfall_fpr}{spec=#1,n=#2} & \csvqp[4]{pitfall_fpr}{spec=#1,n=#2}{theory_fpr}
+  & \csvq[2]{pitfall_fpr}{spec=#1,n=#2}{meas_over_theory} & \csvq{pitfall_fpr}{spec=#1,n=#2}{false_neg} \\}
+\begin{table}[tbp]
+  \centering\small
+  \caption{Remix bug and correlated cuckoo bits at $n=10$\,M, before and after (3 seeds, $3\times10^7$ negatives;
+  \enquote{fill} is the fraction of bits set for Bloom and the load for cuckoo; FN counts stored keys only).}\label{tab:pitfall}
+  \begin{tabular}{@{}lrrrlrrr@{}}
+    \toprule
+    Variant & bits/entry & $k$ & fill & FPR [\%] (95\,\% CI) & model [\%] & meas/model & FN \\
+    \midrule
+    \pitrow{bbloom:0.001}{10000000}{blocked Bloom 0.1\,\%, fixed}
+    \pitrow{bbloom:0.001/weak}{10000000}{blocked Bloom 0.1\,\%, \textbf{weak remix}}
+    \pitrow{bbloom:0.01}{10000000}{blocked Bloom 1\,\%, fixed}
+    \pitrow{bbloom:0.01/weak}{10000000}{blocked Bloom 1\,\%, weak remix}
+    \midrule
+    \pitrow{cuckoo8}{10000000}{cuckoo8, disjoint bits}
+    \pitrow{cuckoo8/corr}{10000000}{cuckoo8, \textbf{correlated bits}}
+    \pitrow{cuckoo12}{10000000}{cuckoo12, disjoint bits}
+    \pitrow{cuckoo12/corr}{10000000}{cuckoo12, \textbf{correlated bits}}
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\Cref{tab:pitfall} gives the before/after numbers at $n=10$\,M. The weak remix raises the 0.1\,\% filter's FPR to
+\csvq[2]{pitfall_fpr}{spec=bbloom:0.001/weak,n=10000000}{meas_over_theory}$\times$ the model
+(\csvq[2]{pitfall_fpr}{spec=bbloom:0.001/weak,n=1000000}{meas_over_theory}$\times$ at 1\,M), and lowers the fraction
+of set bits from \csvq[3]{pitfall_fpr}{spec=bbloom:0.001,n=10000000}{load_or_bitsset} to
+\csvq[3]{pitfall_fpr}{spec=bbloom:0.001/weak,n=10000000}{load_or_bitsset}, because the shared positions set the same
+bits over and over. The 1\,\% filter is unchanged, as predicted. The hypothesis is confirmed. Lesson: an FPR test needs a tight binomial band \emph{and}
+a demonstration that it rejects a known-bad variant; \code{make test} now has both.
+
+\subsection{Correlated index and fingerprint bits}
+With \code{/corr} the cuckoo filter takes $i_1$ and the \fp{} from overlapping low bits of the same hash. Its FPR
+explodes to \csvfpr[1]{pitfall_fpr}{spec=cuckoo8/corr,n=10000000}\,\% (cuckoo8) and
+\csvfpr[1]{pitfall_fpr}{spec=cuckoo12/corr,n=10000000}\,\% (cuckoo12), against
+\csvqp[2]{pitfall_fpr}{spec=cuckoo8,n=10000000}{fpr} and \csvqp[3]{pitfall_fpr}{spec=cuckoo12,n=10000000}{fpr}\,\% with
+disjoint bits. At this load (\csvq[3]{pitfall_fpr}{spec=cuckoo8/corr,n=10000000}{load_or_bitsset} vs
+\csvq[3]{pitfall_fpr}{spec=cuckoo8,n=10000000}{load_or_bitsset}) almost all inserts still succeed, so the predicted early
+insert failures did not show up; only the FPR betrays the bug. Larger \fp{}s do not help: when the table has $2^m\ge2^f$
+buckets the \fp{} is a \emph{function of the bucket index}, so every stored \fp{} in a bucket equals the probe's.
+Every stored key is still found, so a \enquote{no false negatives} test passes; only an FPR test against the model
+reveals the bug. The FPR part of the hypothesis is confirmed, the insert-failure part is not.
+
+\subsection{The lost victim}
+\begin{table}[tbp]
+  \centering\small
+  \caption{Filling a $2^{18}$-bucket cuckoo filter to 100\,\% of its slots (\num{1048576} inserts attempted, median of
+  5 seeds): correct rollback vs dropping the last victim. FN = stored-and-reported-OK keys that query false.}\label{tab:overfill}
+  \begin{tabular}{@{}llrrrrr@{}}
+    \toprule
+    $f$ & variant & first failure (load) & reported failed & victims dropped & false negatives & FN [\% of OK] \\
+    \midrule
+    8  & rollback    & \csvq[4]{overfill}{variant=rollback,fbits=8}{first_fail_load} & \csvq{overfill}{variant=rollback,fbits=8}{reported_failed} & \csvq{overfill}{variant=rollback,fbits=8}{lost_victims} & \csvq{overfill}{variant=rollback,fbits=8}{false_neg} & \csvq[3]{overfill}{variant=rollback,fbits=8}{false_neg_pct} \\
+    8  & lose victim & \csvq[4]{overfill}{variant=lose_victim,fbits=8}{first_fail_load} & \csvq{overfill}{variant=lose_victim,fbits=8}{reported_failed} & \csvq{overfill}{variant=lose_victim,fbits=8}{lost_victims} & \csvq{overfill}{variant=lose_victim,fbits=8}{false_neg} & \csvq[3]{overfill}{variant=lose_victim,fbits=8}{false_neg_pct} \\
+    16 & rollback    & \csvq[4]{overfill}{variant=rollback,fbits=16}{first_fail_load} & \csvq{overfill}{variant=rollback,fbits=16}{reported_failed} & \csvq{overfill}{variant=rollback,fbits=16}{lost_victims} & \csvq{overfill}{variant=rollback,fbits=16}{false_neg} & \csvq[3]{overfill}{variant=rollback,fbits=16}{false_neg_pct} \\
+    16 & lose victim & \csvq[4]{overfill}{variant=lose_victim,fbits=16}{first_fail_load} & \csvq{overfill}{variant=lose_victim,fbits=16}{reported_failed} & \csvq{overfill}{variant=lose_victim,fbits=16}{lost_victims} & \csvq{overfill}{variant=lose_victim,fbits=16}{false_neg} & \csvq[3]{overfill}{variant=lose_victim,fbits=16}{false_neg_pct} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+A naive cuckoo insert that runs out of kicks returns \enquote{failed} and drops the evicted \fp{} it still holds:
+the \emph{new} key is stored and an \emph{old} key silently disappears. \Cref{tab:overfill} shows the effect. Below the first failure
+the two variants are identical. Past it, the lose-victim variant produces
+\csvq{overfill}{variant=lose_victim,fbits=8}{false_neg} false negatives among keys it had reported as inserted
+(cuckoo8; slightly fewer than the \csvq{overfill}{variant=lose_victim,fbits=8}{lost_victims} victims dropped, because a
+dropped key can still match another key's identical \fp{}). The rollback version has
+\csvq{overfill}{variant=rollback,fbits=8}{false_neg}. The bug is invisible to any test that never fills the filter
+past its first failure, which includes every lookup benchmark in this report. The hypothesis is confirmed.
+
+\subsection{Timer overhead}
+\newcommand{\timerrow}[5]{#4 & #5 & \csvq[1]{timer}{n=#1,filter=#2,timer=#3}{overhead_ns} & \csvq[1]{timer}{n=#1,filter=#2,timer=#3}{raw_p50_ns}
+  & \csvq[1]{timer}{n=#1,filter=#2,timer=#3}{corr_p50_ns} & \csvq[0]{timer}{n=#1,filter=#2,timer=#3}{overhead_pct_of_raw}\,\% & \csvq[1]{timer}{n=#1,filter=#2,timer=#3}{batch_ns} \\}
+\begin{table}[tbp]
+  \centering\small
+  \caption{Single-lookup latency with two timers (median of 3 runs of \num{200000} lookups, 50\,\% negatives; cuckoo8 rows
+  in \code{timer.csv}). The
+  \enquote{batch} column is the amortised cost per lookup in an untimed-per-key loop over the same queries.}\label{tab:timer}
+  \begin{tabular}{@{}llrrrrr@{}}
+    \toprule
+    Filter, $n$ & timer & overhead [ns] & raw p50 [ns] & corrected p50 [ns] & overhead/raw & batch [ns/lookup] \\
+    \midrule
+    \timerrow{1000000}{xor8}{rdtscp}{XOR8, 1\,M}{\code{rdtscp}}
+    \timerrow{1000000}{xor8}{clock_gettime}{XOR8, 1\,M}{\code{clock_gettime}}
+    \timerrow{1000000}{bbloom}{rdtscp}{blocked Bloom, 1\,M}{\code{rdtscp}}
+    \timerrow{1000000}{bbloom}{clock_gettime}{blocked Bloom, 1\,M}{\code{clock_gettime}}
+    \midrule
+    \timerrow{40000000}{xor8}{rdtscp}{XOR8, 40\,M}{\code{rdtscp}}
+    \timerrow{40000000}{xor8}{clock_gettime}{XOR8, 40\,M}{\code{clock_gettime}}
+    \bottomrule
+  \end{tabular}
+\end{table}
+\Cref{tab:timer} times the same lookups with \code{rdtscp} and with \code{clock_gettime(CLOCK_MONOTONIC)} (vDSO).
+For an L3-resident XOR8 lookup ($n=1$\,M) the timer is
+\csvq[0]{timer}{n=1000000,filter=xor8,timer=rdtscp}{overhead_pct_of_raw}\,\% (\code{rdtscp}) and
+\csvq[0]{timer}{n=1000000,filter=xor8,timer=clock_gettime}{overhead_pct_of_raw}\,\% (\code{clock_gettime}) of the raw
+reading. Uncorrected, it would inflate the p50 by \csvratio[1]{timer}{n=1000000,filter=xor8,timer=rdtscp}{raw_p50_ns}{timer}{n=1000000,filter=xor8,timer=rdtscp}{corr_p50_ns}$\times$. Even corrected, the per-lookup latency is
+\csvq[1]{timer}{n=1000000,filter=xor8,timer=rdtscp}{raw_over_batch}$\times$ the batch cost, because serialising every
+lookup between fences removes the overlap of independent lookups that a throughput loop enjoys. Latency percentiles
+and throughput therefore measure different things. We report both, and always subtract the measured empty-body
+overhead. At 40\,M keys the DRAM miss dominates and the overhead share falls to
+\csvq[0]{timer}{n=40000000,filter=xor8,timer=rdtscp}{overhead_pct_of_raw}\,\%. The hypothesis is confirmed.

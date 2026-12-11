@@ -1,0 +1,1 @@
+taskset -c 0,10 scripts/validate.sh

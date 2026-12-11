@@ -1,0 +1,50 @@
+% !TeX root = ../main.tex
+\section{Reproducibility}\label{app:repro}
+Code and data are in this project's \code{code/} directory and the report is in \code{latex/}; shared files are in
+\code{00_common/}. Everything below runs from the repository root (branch \code{track-a}).
+
+\begin{lstlisting}[language=bash]
+make -C 07_A3_Approximate_Membership_Filters/code           # build/amqbench, amqtest, amqtest_san
+taskset -c 0,10 make -C 07_A3_Approximate_Membership_Filters/code test   # validate.sh
+cd 07_A3_Approximate_Membership_Filters/code
+L=<lock file>                                                # serialises timed runs between users
+for e in fpr lookup lookup_branch cuckoo cuckoo_big build thp threads pitfall; do
+  flock -w 3600 $L scripts/run.sh $e                         # one lock acquisition per experiment
+done
+scripts/run.sh tests                                         # archived make test (dev cores 0/10)
+python3 scripts/process.py                                   # newest run of each experiment -> processed/
+cd ../.. && 00_common/code/scripts/sync_data.sh 07_A3_Approximate_Membership_Filters
+make a3                                                      # draft; final: latexmk -usepretex='\def\acsfinal{}'
+\end{lstlisting}
+Each raw run directory holds the per-repetition \code{raw*.csv} together with \code{env.txt} (environment and load
+average before the run), \code{build.txt} (commit, a hash of the measured sources, compiler, flags, THP, governor),
+\code{commands.txt} (every command line), \code{validate.txt} (\code{amqtest --quick} just before the run) and, for
+non-lookup modes, \code{perfstat_*.txt}. \code{process.py} records which raw run fed each processed CSV in
+\code{runs.csv}. Knobs (\code{CPU_PIN}, \code{REPS}, \code{SEED}, sizes, filter lists) are documented in
+\code{run.sh} and \code{code/README.md}.
+
+\newcommand{\rawrun}[1]{\csvget\amqRun{budget}{experiment=#1}{run}\code{#1/}\amqRun}
+\newcommand{\rawmin}[1]{\csvq[1]{budget}{experiment=#1}{minutes}}
+\begin{table}[h]
+  \centering\small
+  \caption{Raw data behind each figure and table (paths under \code{code/data/raw/}), with the wall time each
+  experiment held the lock.}\label{tab:raw-data}
+  \begin{tabularx}{\linewidth}{@{}lXr@{}}
+    \toprule
+    Figure / table & Raw run directory & min \\
+    \midrule
+    \Cref{fig:space,fig:penalty}, \cref{tab:space}, \cref{sec:validation} & \rawrun{fpr} (\code{raw.csv}, \code{raw_sweep.csv}) & \rawmin{fpr} \\
+    \Cref{fig:lookup,fig:counters}, \cref{tab:lookup,tab:negative} & \rawrun{lookup} & \rawmin{lookup} \\
+    \Cref{tab:branch} & \rawrun{lookup_branch} & \rawmin{lookup_branch} \\
+    \Cref{fig:cuckoo-insert,fig:cuckoo-fpr}, \cref{tab:cuckoo} (small table) & \rawrun{cuckoo} & \rawmin{cuckoo} \\
+    \Cref{fig:cuckoo-insert}, \cref{tab:cuckoo} (DRAM table) & \rawrun{cuckoo_big} & \rawmin{cuckoo_big} \\
+    \Cref{fig:build} & \rawrun{build} & \rawmin{build} \\
+    \Cref{tab:thp} & \rawrun{thp} & \rawmin{thp} \\
+    \Cref{fig:threads} & \rawrun{threads} & \rawmin{threads} \\
+    \Cref{tab:pitfall,tab:overfill,tab:timer} & \rawrun{pitfall} (\code{raw_fpr.csv}, \code{raw_overfill.csv}, \code{raw_timer.csv}) & \rawmin{pitfall} \\
+    \Cref{tab:tests} pass counts & \code{tests/} (\code{make_test.txt}; not timed) & -- \\
+    \midrule
+    Total timed (lock held) & & \csvq[1]{budget}{experiment=total}{minutes} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}

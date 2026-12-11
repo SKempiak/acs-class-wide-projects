@@ -1,0 +1,140 @@
+% !TeX root = ../main.tex
+\section{Cache, TLB and Branch Behaviour}\label{sec:cache}
+\rubric{Analysis and insight}{30}{Connects bits/entry, FPR and throughput to internals and cache behaviour.}
+
+\begin{hypothesis}
+  (1)~LLC misses per lookup $\approx$ probes $\times$ the fraction of the filter not in L3: $\approx0$ at 1\,M; at 40\,M
+  about 0.6 (blocked Bloom), 1.4 (cuckoo8), 1.7 (XOR8). (2)~Refusing huge pages at 40\,M adds a page walk to nearly every
+  probe (STLB reach 6\,MiB with 4\,KiB pages): +10--30\,\%, more for XOR than blocked Bloom. (3)~Bloom early exit
+  mispredicts about once per negative; XOR and cuckoo are branch-free in the data.
+\end{hypothesis}
+
+\begin{knobs}
+  Counters & user-space \code{perf_event_open} group around each timed batch (the same 4-event limit as
+             \code{perf stat}): cycles, instructions, \code{LLC-load-misses}, \code{dTLB-load-misses}; a second run
+             swaps the last two for \code{branch-misses} and \code{L1-dcache-load-misses} \\
+  THP      & 40\,M keys, 50\,\% negatives; filter arrays \code{madvise}d \code{MADV_HUGEPAGE} or
+             \code{MADV_NOHUGEPAGE}, verified per array from \code{AnonHugePages} in \code{/proc/self/smaps};
+             policies alternate (on, off, on, off), 2 repetitions each \\
+  Runs     & \code{run.sh lookup}, \code{run.sh lookup_branch}, \code{run.sh thp} \\
+\end{knobs}
+
+\begin{figure}[tbp]
+  \centering
+  \IfDataExists{lookup}{%
+  \csvget\fitA{ins_fit}{set=no_bloom}{intercept_ns}\csvget\fitB{ins_fit}{set=no_bloom}{slope_ns_per_ins}%
+  \begin{tikzpicture}
+    \begin{groupplot}[group style={group size=2 by 1, horizontal sep=1.5cm}, acs, width=0.44\linewidth, height=0.45\linewidth]
+      \nextgroupplot[ybar, /pgf/bar width=3pt, ymin=0, ylabel={LLC misses per lookup (0\,\% neg.)},
+        symbolic x coords={bbloom,bloom,xor8,xor12,xor16,cuckoo8,cuckoo12,cuckoo16}, xtick=data,
+        x tick label style={rotate=60, anchor=east, font=\scriptsize},
+        ymax=5, legend style={at={(0.5,1.02)}, anchor=south, legend columns=3, font=\scriptsize}]
+      \addplot[fill=blue!25] table[x=filter, y=llc_per_q, only if={n}{1000000}, only if={neg_share}{0}] {data/lookup.csv};
+      \addplot[fill=blue!55] table[x=filter, y=llc_per_q, only if={n}{10000000}, only if={neg_share}{0}] {data/lookup.csv};
+      \addplot[fill=blue!90!black] table[x=filter, y=llc_per_q, only if={n}{40000000}, only if={neg_share}{0}] {data/lookup.csv};
+      \legend{1\,M, 10\,M, 40\,M}
+      \nextgroupplot[xlabel={instructions per lookup}, ylabel={ns per lookup at 40\,M}, xmin=30, xmax=135, ymin=0,
+        title={$n=40$\,M, 0/50/90\,\% negatives}, legend style={at={(1.03,1)}, anchor=north west, font=\scriptsize},
+        every axis plot/.append style={thick, mark size=1.5pt}]
+      \addplot+[blue, mark=square*] table[x=ins_per_q, y=ns_median, only if={n}{40000000}, only if={filter}{bbloom}] {data/lookup.csv};
+      \addplot+[black, mark=*] table[x=ins_per_q, y=ns_median, only if={n}{40000000}, only if={filter}{bloom}] {data/lookup.csv};
+      \addplot+[red!80!black, only marks, mark=triangle*] table[x=ins_per_q, y=ns_median, only if={n}{40000000}, only if={filter}{xor8}] {data/lookup.csv};
+      \addplot+[red!80!black, only marks, mark=triangle] table[x=ins_per_q, y=ns_median, only if={n}{40000000}, only if={filter}{xor12}] {data/lookup.csv};
+      \addplot+[orange!90!black, only marks, mark=triangle*] table[x=ins_per_q, y=ns_median, only if={n}{40000000}, only if={filter}{xor16}] {data/lookup.csv};
+      \addplot+[green!50!black, only marks, mark=diamond*] table[x=ins_per_q, y=ns_median, only if={n}{40000000}, only if={filter}{cuckoo8}] {data/lookup.csv};
+      \addplot+[teal, only marks, mark=diamond] table[x=ins_per_q, y=ns_median, only if={n}{40000000}, only if={filter}{cuckoo16}] {data/lookup.csv};
+      \addplot[gray, dashed, domain=35:130, samples=2] {\fitA + \fitB*x};
+      \legend{blocked Bloom, classic Bloom, XOR8, XOR12, XOR16, cuckoo8, cuckoo16, fit}
+    \end{groupplot}
+  \end{tikzpicture}}
+  \caption{Left: LLC misses per lookup grow with the number of probes once the filter leaves L3. Right: at 40\,M
+  keys the batch cost follows the instruction count per lookup (the out-of-order window's capacity to overlap
+  misses), not the number of lines touched (\code{lookup.csv}).}\label{fig:counters}
+\end{figure}
+
+\subsection{Misses per lookup track probes per lookup}
+\Cref{fig:counters} (left) shows the miss counts. At 1\,M every filter incurs at most \csvq[3]{lookup_tail}{n=1000000,group=all}{llc_max} LLC misses per lookup,
+so the lookup cost is pure core time. At 40\,M the counts are close to the prediction:
+\csvq[2]{lookup}{n=40000000,filter=bbloom,neg_share=0}{llc_per_q} for blocked Bloom,
+\csvq[2]{lookup}{n=40000000,filter=cuckoo8,neg_share=0}{llc_per_q} for cuckoo8,
+\csvq[2]{lookup}{n=40000000,filter=xor8,neg_share=0}{llc_per_q} for XOR8,
+\csvq[2]{lookup}{n=40000000,filter=xor16,neg_share=0}{llc_per_q} for XOR16 (a larger footprint, so fewer L3 hits) and
+\csvq[2]{lookup}{n=40000000,filter=bloom,neg_share=0}{llc_per_q} for classic Bloom positives (7 probes). The miss
+count confirms the probe structure of each design (1 line, 2 buckets, 3 slots, $k$ bits), as hypothesised. But
+\cref{sec:lookup} showed that it does \emph{not} rank the throughput. The right panel resolves this: ns/lookup at
+40\,M rises with the instructions per lookup, for positives and negatives alike. A least-squares fit over the
+blocked-Bloom, XOR and cuckoo points (\code{ins_fit.csv}) gives \csvq[2]{ins_fit}{set=no_bloom}{slope_ns_per_ins}\,ns per
+instruction plus \csvq[1]{ins_fit}{set=no_bloom}{intercept_ns}\,ns, with $r=\csvq[2]{ins_fit}{set=no_bloom}{r}$
+($r=\csvq[2]{ins_fit}{set=all}{r}$ with classic Bloom). The memory-access count alone predicts the \emph{opposite} order
+(XOR slowest). This is what a window that overlaps misses only across about $224/I$ lookups implies. The fit is a
+two-parameter description of eight filters, not a validated model. Classic Bloom sits above the line because its
+seven probes per lookup need more line-fill buffers than are available.
+
+\begin{table}[tbp]
+  \centering\small
+  \caption{Branch mispredictions and L1D misses per lookup at $n=1$\,M (L3-resident; median of 3 repetitions;
+  \code{lookup_branch.csv}).}\label{tab:branch}
+  \newcommand{\brrow}[2]{#2 & \csvq[2]{lookup_branch}{n=1000000,filter=#1,neg_share=0}{brmiss_per_q}
+    & \csvq[2]{lookup_branch}{n=1000000,filter=#1,neg_share=50}{brmiss_per_q}
+    & \csvq[2]{lookup_branch}{n=1000000,filter=#1,neg_share=90}{brmiss_per_q}
+    & \csvq[1]{lookup_branch}{n=1000000,filter=#1,neg_share=0}{ns_median}
+    & \csvq[1]{lookup_branch}{n=1000000,filter=#1,neg_share=50}{ns_median}
+    & \csvq[1]{lookup_branch}{n=1000000,filter=#1,neg_share=90}{ns_median}
+    & \csvq[2]{lookup_branch}{n=1000000,filter=#1,neg_share=0}{l1dmiss_per_q} \\}
+  \begin{tabular}{@{}lrrrrrrr@{}}
+    \toprule
+    & \multicolumn{3}{c}{mispredictions / lookup} & \multicolumn{3}{c}{ns / lookup} & L1D misses \\
+    \cmidrule(lr){2-4}\cmidrule(lr){5-7}
+    Filter & 0\,\% & 50\,\% & 90\,\% & 0\,\% & 50\,\% & 90\,\% & / lookup (0\,\%) \\
+    \midrule
+    \brrow{bbloom}{blocked Bloom}\brrow{bloom}{classic Bloom}\brrow{xor8}{XOR8}\brrow{xor12}{XOR12}
+    \brrow{cuckoo8}{cuckoo8}\brrow{cuckoo16}{cuckoo16}
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Branches: why Bloom negatives are slower in cache}
+\Cref{tab:branch} confirms the branch hypothesis. XOR and cuckoo mispredict about
+\csvq[2]{lookup_branch}{n=1000000,filter=xor8,neg_share=50}{brmiss_per_q} times per lookup at any share: their
+only branch is the loop. The Bloom filters' bit tests mispredict
+\csvq[2]{lookup_branch}{n=1000000,filter=bbloom,neg_share=50}{brmiss_per_q} (blocked) and
+\csvq[2]{lookup_branch}{n=1000000,filter=bloom,neg_share=50}{brmiss_per_q} (classic) times per lookup in a 50/50 mix.
+Each misprediction costs about 15--20 cycles plus the refetch, which is more than the early exit saves when the
+data is in L3. That is why the in-cache negative cost in \cref{fig:lookup} goes \emph{up}. The L1D column
+(\code{L1-dcache-load-misses}, which counts lines brought into L1) shows the probe structure again: about
+\csvq[1]{lookup_branch}{n=1000000,filter=xor8,neg_share=0}{l1dmiss_per_q} for XOR (three slots),
+\csvq[1]{lookup_branch}{n=1000000,filter=cuckoo8,neg_share=0}{l1dmiss_per_q} for cuckoo (two buckets plus the occasional
+line-crossing load and the streamed query array) and \csvq[1]{lookup_branch}{n=1000000,filter=bloom,neg_share=0}{l1dmiss_per_q}
+for classic Bloom ($k=7$). The blocked filter is the exception: it shows \csvq[1]{lookup_branch}{n=1000000,filter=bbloom,neg_share=0}{l1dmiss_per_q}
+rather than 1. Our unverified guess is the L1 next-line (DCU) prefetcher, which is triggered by several loads to the
+same line and fetches a neighbour the filter never uses. The filter's unique property, \enquote{one line per
+lookup}, is thus partly undone by the hardware.
+
+\subsection{Huge pages}
+\begin{table}[tbp]
+  \centering\small
+  \caption{40\,M keys, 50\,\% negatives, THP requested vs refused (median of 4 repetitions; \code{thp_frac} = fraction of
+  the filter array backed by huge pages, read from \code{/proc/self/smaps}).}\label{tab:thp}
+  \newcommand{\thprow}[2]{#2 & \csvq[2]{thp_ratio}{filter=#1}{thp_frac_on} & \csvq[2]{thp_ratio}{filter=#1}{thp_frac_off}
+    & \csvq[1]{thp_ratio}{filter=#1}{ns_on} & \csvq[1]{thp_ratio}{filter=#1}{ns_off} & \csvq[2]{thp_ratio}{filter=#1}{off_over_on}
+    & \csvq[3]{thp_ratio}{filter=#1}{dtlb_on} & \csvq[2]{thp_ratio}{filter=#1}{dtlb_off} \\}
+  \begin{tabular}{@{}lrrrrrrr@{}}
+    \toprule
+    & \multicolumn{2}{c}{huge-page fraction} & \multicolumn{3}{c}{ns / lookup} & \multicolumn{2}{c}{dTLB misses / lookup} \\
+    \cmidrule(lr){2-3}\cmidrule(lr){4-6}\cmidrule(lr){7-8}
+    Filter & on & off & on & off & off/on & on & off \\
+    \midrule
+    \thprow{bbloom}{blocked Bloom}\thprow{bloom}{classic Bloom}\thprow{xor8}{XOR8}\thprow{xor16}{XOR16}
+    \thprow{cuckoo8}{cuckoo8}\thprow{cuckoo16}{cuckoo16}
+    \bottomrule
+  \end{tabular}
+\end{table}
+\Cref{tab:thp} verifies first that the policy took effect: every filter array is (almost) entirely huge-page-backed
+with \code{MADV_HUGEPAGE} and has none with \code{MADV_NOHUGEPAGE}. Without huge pages the dTLB misses per lookup jump from almost zero to roughly one per probe
+(\csvq[2]{thp_ratio}{filter=xor8}{dtlb_off} for XOR8, \csvq[2]{thp_ratio}{filter=bloom}{dtlb_off} for classic Bloom), exactly as predicted. The cost of those misses is smaller than predicted
+and does not rank by probe count: blocked Bloom slows by \csvq[2]{thp_ratio}{filter=bbloom}{off_over_on}$\times$, XOR16 by \csvq[2]{thp_ratio}{filter=xor16}{off_over_on}$\times$, classic Bloom by \csvq[2]{thp_ratio}{filter=bloom}{off_over_on}$\times$, but
+XOR8 by \csvq[2]{thp_ratio}{filter=xor8}{off_over_on}$\times$ (no measurable change) and cuckoo8 by \csvq[2]{thp_ratio}{filter=cuckoo8}{off_over_on}$\times$. A plausible reason is that a page walk for a 50--100\,MiB
+array touches only a few hundred KiB of page-table entries, which stay in L2/L3, so each walk adds an L2 hit, not a DRAM
+access, and it overlaps with the data miss it precedes. The THP hypothesis is therefore confirmed for the miss counts
+and only partly for the time (\csvq[2]{thp_ratio}{filter=xor8}{off_over_on}--\csvq[2]{thp_ratio}{filter=bloom}{off_over_on}$\times$ instead of 1.1--1.3$\times$; XOR is \emph{not} hurt more than blocked Bloom).
+

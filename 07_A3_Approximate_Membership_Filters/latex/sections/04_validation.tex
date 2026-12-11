@@ -1,0 +1,58 @@
+% !TeX root = ../main.tex
+\section{Correctness and Validation}\label{sec:validation}
+\rubric{Implementation}{60}{\enquote{\dots with correct API and validation}: no false negatives, delete
+semantics, XOR build failure path, FPR on an independent negative set (with \cref{sec:designs}).}
+
+\code{make test} (\code{scripts/validate.sh}, exit status non-zero on any failure) runs three layers. The
+archived run (\code{data/raw/tests/}) passed all of them:
+\csvq{tests}{}{unit_pass}/\csvq{tests}{}{unit_pass} unit tests,
+\csvq{tests}{}{san_pass}/\csvq{tests}{}{san_pass} under AddressSanitizer + UBSan, and
+\csvq{tests}{}{gate_pass}/\csvq{tests}{}{gate_pass} end-to-end checks.
+\begin{enumerate}[nosep]
+  \item \textbf{Unit tests} (\code{build/amqtest}), \cref{tab:tests}.
+  \item The same tests built with \code{-fsanitize=address,undefined} (\code{--quick} sizes). This covers the
+        unaligned 12-bit and bucket loads, the 8-byte padding at the end of every array, and the rollback log.
+  \item A \code{QUICK=1} end-to-end run of \emph{every} experiment at small sizes, followed by invariants on
+        the processed CSVs: zero false negatives in every FPR and lookup configuration; cuckoo tables
+        empty after all stored keys are deleted; every delete of a stored key finds its \fp{}; the rollback
+        variant loses nothing; the lost-victim variant \emph{does} lose keys; every XOR build succeeds; and
+        \code{MADV_NOHUGEPAGE} regions hold no huge pages.
+\end{enumerate}
+
+\begin{table}[tbp]
+  \centering\small
+  \caption{What the unit tests check (\code{src/amqtest.c}); all ran at $n=10^3$, \num{30000} and $10^6$ keys
+  for every filter and width.}\label{tab:tests}
+  \begin{tabularx}{\linewidth}{@{}lX@{}}
+    \toprule
+    Property & Check \\
+    \midrule
+    No false negatives & every stored key queries true: all filters, all widths, all sizes, after deletes of
+      \emph{other} keys, after failed inserts, after re-inserting deleted keys \\
+    FPR vs model & $2\times10^6$ disjoint negatives; measured rate within model $\pm10\,\%\pm4\sigma$ (binomial) \\
+    Bug detectors & the weak-remix Bloom and the correlated-bits cuckoo \emph{fail} that band, and the lost-victim
+      cuckoo \emph{does} produce false negatives (each check can catch the bug class it targets) \\
+    Cuckoo delete & insert $S$, delete every other key: deleted keys all found; remaining half all present;
+      deleted keys' positive rate $\approx$ FPR at the new load; a non-member whose \fp{} matches nothing
+      returns 0; deleted keys re-insert; one key inserted 12 times is stored 8 times ($2b$) and deleted 8 times \\
+    Cuckoo overfill & insert $4\times$ the bucket count: every failed insert leaves the table byte-identical
+      (\code{memcmp} against a snapshot); no stored key is lost \\
+    XOR build & duplicate key $\Rightarrow$ every try fails and \code{NULL} is returned; $1.0\,n$ slots (below the
+      1.22 peeling threshold) fails; $n=0$, $n=1$ and $n=2\ldots300$ build; insert/delete refused \\
+    Encoding & 12-bit pack/unpack round trip vs a reference array; SWAR lane match vs a naive loop (all widths) \\
+    Keys, models & positive and negative streams distinct and disjoint ($2\times10^6$ each); classic Bloom sizing
+      (1\,\% $\to$ 9.585 bits, $k=7$); blocked model $\ge$ classic model for $b=4\ldots24$ \\
+    THP & \code{MADV_NOHUGEPAGE} region shows 0 bytes in \code{AnonHugePages} (\code{/proc/self/smaps}) \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\paragraph{FPR on an independent negative set.} The timed space--accuracy run (\cref{sec:space}) is itself the
+large-scale check: \csvq{validation}{}{configs} configurations, \csvq{validation}{}{probes} negative probes in
+total, \csvq{validation}{}{false_neg_total} false negatives. The measured/model ratio lies between
+\csvq[3]{validation}{}{ratio_min} and \csvq[3]{validation}{}{ratio_max}, and the model lies inside the
+95\,\% Wilson interval in \csvq{validation}{}{model_in_ci} of the \csvq{validation}{}{configs} cases, about
+what 95\,\% coverage predicts. For the blocked Bloom filter the comparison uses the \emph{exact} occupancy
+model, as explained in \cref{sec:space}. Every lookup batch also checks its hit count: in all
+\csvq{lookupcheck}{}{batches} timed batches every positive query was found (\csvq{lookupcheck}{}{fn_batches}
+batches with a shortfall).
