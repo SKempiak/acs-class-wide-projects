@@ -1,0 +1,113 @@
+% !TeX root = ../main.tex
+\section{Throughput and Scaling}\label{sec:scaling}
+\rubric{Synchronization comparison}{25}{Coarse vs.\ striped vs.\ rwlock across workloads, sizes and threads.}
+\rubric{Analysis and insight}{25}{Why striping helps or hurts; $10^4$ vs.\ $10^6$.}
+
+\begin{hypothesis}
+  Coarse locking fully serialises the critical section, and from $T=2$ on the lock line must move between
+  cores on almost every operation. Each operation then costs a cross-core transfer
+  ($\gtrsim$\qty{100}{\nano\second}) instead of the \qtyrange{20}{50}{\nano\second} of an uncontended
+  operation, so coarse throughput should be flat or \emph{fall} with $T$ (speedup $<1$). Striped
+  ($S=1024$) at $T=1$ runs the same code plus one mask, so it should be within \qtyrange{5}{10}{\percent}
+  of coarse. For lookups at $n=10^6$ it should scale almost linearly on physical cores
+  ($\approx$\numrange{6}{7}$\times$ at $T=8$), because each operation waits on DRAM misses and more threads
+  add memory-level parallelism. At $n=10^4$ (cache-resident) the per-operation work is small, so the
+  stripe-lock lines that migrate between cores are a larger share, and we expected only
+  \numrange{4}{6}$\times$. For SMT ($T=16$) we expected $+$\qtyrange{10}{30}{\percent} at $10^6$ (latency
+  hiding) and no gain or a loss at $10^4$. A pthread rwlock read-lock is an atomic read-modify-write on the
+  lock word just like a mutex, so striped rwlocks should be no faster than striped mutexes even for
+  lookups, and \numrange{1.2}{1.5}$\times$ slower at $T=1$ (longer lock paths).
+\end{hypothesis}
+
+\begin{figure}[p]
+  \centering
+  \IfDataExists{scaling}{%
+  \begin{tikzpicture}
+    \begin{groupplot}[group style={group size=3 by 4, horizontal sep=1.0cm, vertical sep=1.35cm,
+        xlabels at=edge bottom, ylabels at=edge left},
+      acs, cds thread axis, width=0.37\linewidth, height=0.3\linewidth, ymode=log,
+      xlabel={threads $T$}, ylabel={Mops/s}, title style={font=\small, yshift=-0.6ex},
+      yticklabel style={font=\scriptsize}]
+      \nextgroupplot[title={lookup, $n=10^4$}, legend to name=scallegend, legend columns=3]
+        \cdsscalplot{lookup}{10000}{mops}\cdssmtline
+        \legend{coarse (1 mutex), striped ($S{=}1024$ mutexes), striped rwlock ($S{=}1024$)}
+      \nextgroupplot[title={lookup, $n=10^5$}]\cdsscalplot{lookup}{100000}{mops}\cdssmtline
+      \nextgroupplot[title={lookup, $n=10^6$}]\cdsscalplot{lookup}{1000000}{mops}\cdssmtline
+      \nextgroupplot[title={mixed 70/30, $n=10^4$}]\cdsscalplot{mixed}{10000}{mops}\cdssmtline
+      \nextgroupplot[title={mixed 70/30, $n=10^5$}]\cdsscalplot{mixed}{100000}{mops}\cdssmtline
+      \nextgroupplot[title={mixed 70/30, $n=10^6$}]\cdsscalplot{mixed}{1000000}{mops}\cdssmtline
+      \nextgroupplot[title={erase-heavy, $n=10^4$}]\cdsscalplot{erase}{10000}{mops}\cdssmtline
+      \nextgroupplot[title={erase-heavy, $n=10^5$}]\cdsscalplot{erase}{100000}{mops}\cdssmtline
+      \nextgroupplot[title={erase-heavy, $n=10^6$}]\cdsscalplot{erase}{1000000}{mops}\cdssmtline
+      \nextgroupplot[title={insert-only, $n=10^4$}]\cdsscalplot{insert}{10000}{mops}\cdssmtline
+      \nextgroupplot[title={insert-only, $n=10^5$}]\cdsscalplot{insert}{100000}{mops}\cdssmtline
+      \nextgroupplot[title={insert-only, $n=10^6$}]\cdsscalplot{insert}{1000000}{mops}\cdssmtline
+    \end{groupplot}
+  \end{tikzpicture}\\[2pt]
+  \pgfplotslegendfromname{scallegend}}
+  \caption{Throughput versus threads (log--log; median and IQR of 5 interleaved repetitions, 10 for mixed). $T\le 8$:
+  one thread per physical core; $T=16$ (right of the dotted line): the same 8 cores with both SMT
+  siblings busy. Data: \code{scaling.csv}.}\label{fig:scaling}
+\end{figure}
+
+\subsection{Analysis}
+\textbf{Coarse locking does not just stop scaling, it collapses} (\cref{fig:scaling}). For every workload
+and size, coarse throughput at $T=2$ is \emph{below} its single-thread value. For mixed at $n=10^4$ it
+falls from \csvq[1]{scaling}{workload=mixed,strategy=coarse,n=10000,threads=1}{mops_median} to
+\csvq[1]{scaling}{workload=mixed,strategy=coarse,n=10000,threads=2}{mops_median}\,Mops/s
+($S=\csvq[2]{scaling}{workload=mixed,strategy=coarse,n=10000,threads=2}{speedup_self}$), and at $T=16$ to
+\csvq[1]{scaling}{workload=mixed,strategy=coarse,n=10000,threads=16}{mops_median}. A single thread
+re-acquires a lock that stays in its own L1, so the critical section is all it pays for. With two or more
+threads, the lock line, the bucket and the node last written by the previous holder must all be fetched from
+another core (\cref{sec:counters}), and a waiter that slept in \code{futex} must be woken by a system call.
+The serial section thus becomes \emph{longer} than the whole single-threaded operation. At $n=10^6$ the
+collapse is milder ($S=\csvq[2]{scaling}{workload=mixed,strategy=coarse,n=1000000,threads=2}{speedup_self}$
+at $T=2$), because the critical section is already dominated by a DRAM miss of
+$\approx$\csvq{scaling}{workload=mixed,strategy=coarse,n=1000000,threads=1}{p50_ns_median}\,ns, so the
+added transfer cost is relatively smaller.
+
+\textbf{Striping costs nothing at one thread and scales, but how far depends on the size.} At $T=1$
+striped and coarse locking run the same code, and the throughputs agree within a few percent (mixed $10^4$:
+\csvq[1]{scaling}{workload=mixed,strategy=striped,n=10000,threads=1}{mops_median} vs.\
+\csvq[1]{scaling}{workload=mixed,strategy=coarse,n=10000,threads=1}{mops_median}\,Mops/s; the
+difference is within run-to-run variation and turbo). At $T=8$ striped lookups reach
+\csvq[1]{amdahl}{workload=lookup,strategy=striped,n=1000000}{s8}$\times$ at $n=10^6$ but only
+\csvq[1]{amdahl}{workload=lookup,strategy=striped,n=10000}{s8}$\times$ at $n=10^4$. At $10^6$ every
+operation waits on its own DRAM misses: the median latency is the same at $T=1$ and $T=8$
+(\csvq{scaling}{workload=lookup,strategy=striped,n=1000000,threads=1}{p50_ns_median} and
+\csvq{scaling}{workload=lookup,strategy=striped,n=1000000,threads=8}{p50_ns_median}\,ns), so more threads
+simply mean more misses in flight. At $10^4$ the table is cache-resident, a single-threaded lookup takes only
+\csvq{scaling}{workload=lookup,strategy=striped,n=10000,threads=1}{p50_ns_median}\,ns, and the lock lines
+that now migrate between cores roughly double it
+(\csvq{scaling}{workload=lookup,strategy=striped,n=10000,threads=8}{p50_ns_median}\,ns at $T=8$). This
+confirms the hypothesis for lookups (expected \numrange{6}{7}$\times$ and \numrange{4}{6}$\times$).
+
+\textbf{Writes scale worse.} Mixed reaches \csvq[1]{amdahl}{workload=mixed,strategy=striped,n=100000}{s8}$\times$
+and erase-heavy \csvq[1]{amdahl}{workload=erase,strategy=striped,n=100000}{s8}$\times$ at $T=8$ ($n=10^5$).
+Insert-only scales worst: \csvq[1]{amdahl}{workload=insert,strategy=striped,n=10000}{s8}$\times$ at $10^4$ and
+\csvq[1]{amdahl}{workload=insert,strategy=striped,n=1000000}{s8}$\times$ at $10^6$. Every insert writes a
+bucket head, and with stripe $=b \bmod S$ the eight bucket pointers in one cache line belong to eight
+different stripes. Inserts into neighbouring buckets under \emph{different} locks therefore still contend
+for the same line: false sharing in the bucket array, which lock padding cannot remove. We believe this is the main cause but did not isolate it. A
+layout that maps whole bucket lines to one stripe ($\lfloor b/8\rfloor \bmod S$) would avoid it; we did not
+measure that variant. Insert-only rounds at $10^4$ are also short (about \qty{100}{\micro\second} at
+$T=8$), so start skew after the barrier is part of the measured time.
+
+\textbf{SMT.} Running both siblings of each core ($T=16$) helped everywhere, including the cache-resident
+$n=10^4$ (lookup \csvq[1]{scaling}{workload=lookup,strategy=striped,n=10000,threads=8}{mops_median}
+$\to$ \csvq[1]{scaling}{workload=lookup,strategy=striped,n=10000,threads=16}{mops_median}\,Mops/s).
+That refutes our expectation of no gain there. A thread stalled on a cross-core transfer leaves its core idle,
+and the sibling fills it, just as it fills DRAM stalls at $10^6$.
+
+\textbf{Reader-writer locks do not pay off.} For lookups, striped rwlocks match striped mutexes within
+noise (e.g.\ $10^6$, $T=8$: \csvq[1]{scaling}{workload=lookup,strategy=rwlock,n=1000000,threads=8}{mops_median}
+vs.\ \csvq[1]{scaling}{workload=lookup,strategy=striped,n=1000000,threads=8}{mops_median}\,Mops/s). With
+1024 stripes two readers rarely meet on one stripe, so shared read access has nothing to share, and taking
+the read side is still an atomic RMW on the lock line. With writes they are slower
+(mixed $10^4$, $T=8$: \csvq[1]{scaling}{workload=mixed,strategy=rwlock,n=10000,threads=8}{mops_median} vs.\
+\csvq[1]{scaling}{workload=mixed,strategy=striped,n=10000,threads=8}{mops_median}), because the glibc rwlock's
+lock and unlock paths are longer. At $T=1$ the penalty is only
+\cdslossq[0]{scaling}{workload=mixed,strategy=rwlock,n=10000,threads=1}{mops_median}{scaling}{workload=mixed,strategy=striped,n=10000,threads=1}{mops_median}\,\%
+(mixed $10^4$), at the low edge of our \numrange{1.2}{1.5}$\times$ guess, and for lookups there is
+none (\csvq[1]{scaling}{workload=lookup,strategy=rwlock,n=10000,threads=1}{mops_median} vs.\
+\csvq[1]{scaling}{workload=lookup,strategy=striped,n=10000,threads=1}{mops_median}\,Mops/s); it is never a gain.

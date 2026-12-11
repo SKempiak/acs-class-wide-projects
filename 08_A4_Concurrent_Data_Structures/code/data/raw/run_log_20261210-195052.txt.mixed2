@@ -1,0 +1,14 @@
+=== scaling_mixed second run: lock acquired 21:07:09
+[scaling_mixed] -> /data/excalidev/repos/ACS-trackA/08_A4_Concurrent_Data_Structures/code/data/raw/scaling_mixed/20261210-210709
+[scaling_mixed] rep 1/5 (45 configs)
+[scaling_mixed] rep 2/5 (45 configs)
+[scaling_mixed] rep 3/5 (45 configs)
+[scaling_mixed] rep 4/5 (45 configs)
+[scaling_mixed] rep 5/5 (45 configs)
+[process] scaling
+  wrote /data/excalidev/repos/ACS-trackA/08_A4_Concurrent_Data_Structures/code/data/processed/scaling.csv (180 rows)
+  wrote /data/excalidev/repos/ACS-trackA/08_A4_Concurrent_Data_Structures/code/data/processed/latency.csv (36 rows)
+  wrote /data/excalidev/repos/ACS-trackA/08_A4_Concurrent_Data_Structures/code/data/processed/freq_summary.csv (6 rows)
+  wrote /data/excalidev/repos/ACS-trackA/08_A4_Concurrent_Data_Structures/code/data/processed/knobs_overhead.csv (5 rows)
+  wrote /data/excalidev/repos/ACS-trackA/08_A4_Concurrent_Data_Structures/code/data/processed/amdahl.csv (36 rows)
+=== scaling_mixed second run: done 21:09:13

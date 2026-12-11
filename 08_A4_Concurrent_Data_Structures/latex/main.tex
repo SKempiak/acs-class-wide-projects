@@ -1,0 +1,46 @@
+% Project A4 — Concurrent Data Structures and Memory Coherence
+% Build: `latexmk` in this directory, or `make a4` from the repository root.
+\documentclass[11pt]{article}
+\input{../../00_common/latex/preamble}
+\addbibresource{local.bib}
+\input{../../00_common/latex/macros}
+\input{../../00_common/latex/system_info_tracka}
+\input{a4_macros}
+\usepackage{multicol}
+\renewcommand{\topfraction}{0.9}\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.07}\renewcommand{\floatpagefraction}{0.8}
+\setcounter{topnumber}{3}\setcounter{bottomnumber}{2}\setcounter{totalnumber}{4}
+
+\title{Project A4: Concurrent Data Structures and Memory Coherence}
+\author{\acsauthor\\[2pt]\small\acscourse\\\small\href{mailto:\acsemail}{\acsemail}}
+\date{December 11, 2026}
+
+\begin{document}
+\maketitle
+
+\input{sections/00_abstract}
+
+\ifacsdraft\setcounter{tocdepth}{1}{\small\tableofcontents}\clearpage\fi
+
+\input{sections/01_introduction}
+\input{sections/02_methodology}
+\input{sections/03_design}
+\input{sections/04_correctness}
+\input{sections/05_false_sharing}
+\input{sections/06_scaling}
+\input{sections/07_stripes_skew}
+\input{sections/08_latency}
+\input{sections/09_counters}
+\input{sections/10_amdahl}
+\input{sections/11_negative_pitfall}
+\input{sections/12_limitations}
+\input{sections/13_ai_use}
+\input{sections/14_conclusion}
+
+\printbibliography
+
+\appendix
+\input{sections/A_reproducibility}
+\input{sections/B_prompts}
+
+\end{document}

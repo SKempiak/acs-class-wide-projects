@@ -1,0 +1,65 @@
+% !TeX root = ../main.tex
+\section{Latency Tails}\label{sec:latency}
+\rubric{Experimental rigor}{20}{p95/p99 per-operation latency from sampled \code{rdtscp} timings, with the timer overhead.}
+
+\begin{hypothesis}
+  With sampling every 64th operation, an \code{rdtscp} pair should cost \numrange{20}{40} cycles. p50 at $T=1$
+  should be tens of nanoseconds at $10^4$ and \qtyrange{150}{300}{\nano\second} at $10^6$ (DRAM misses). For
+  coarse locking at $T=8$, p99 should reach microseconds: waiters sleep in \code{futex} and must be woken
+  by a system call. Striped p99 at $T=8$ should stay within \numrange{2}{3}$\times$ of its $T=1$ value.
+\end{hypothesis}
+
+\begin{figure}[tbp]
+  \centering
+  \IfDataExists{scaling}{%
+  \begin{tikzpicture}
+    \begin{groupplot}[group style={group size=4 by 1, horizontal sep=0.35cm, yticklabels at=edge left,
+        xlabels at=edge bottom, ylabels at=edge left},
+      acs, cds thread axis, width=0.29\linewidth, height=0.3\linewidth, ymode=log, ymin=15, ymax=60000, x tick label style={font=\tiny},
+      xlabel={threads $T$}, ylabel={latency [ns]}, title style={font=\small}]
+      \nextgroupplot[title={lookup, $n=10^4$}, legend to name=latlegend, legend columns=3]
+        \cdsscalplot{lookup}{10000}{p99_ns}
+        \legend{coarse p99, striped p99, rwlock p99}
+        \cdslatp{lookup}{10000}\cdssmtline
+      \nextgroupplot[title={lookup, $n=10^6$}]\cdsscalplot{lookup}{1000000}{p99_ns}\cdslatp{lookup}{1000000}\cdssmtline
+      \nextgroupplot[title={mixed 70/30, $n=10^4$}]\cdsscalplot{mixed}{10000}{p99_ns}\cdslatp{mixed}{10000}\cdssmtline
+      \nextgroupplot[title={mixed 70/30, $n=10^6$}]\cdsscalplot{mixed}{1000000}{p99_ns}\cdslatp{mixed}{1000000}\cdssmtline
+    \end{groupplot}
+  \end{tikzpicture}\\[2pt]
+  \pgfplotslegendfromname{latlegend}}
+  \caption{Per-operation latency: p99 (marked lines, median and IQR over repetitions) and p50 (thin
+  unmarked lines, same colours), from every 64th operation timed with \code{rdtscp}. Data:
+  \code{scaling.csv}.}\label{fig:latency}
+\end{figure}
+
+\textbf{Timer overhead.} An \code{rdtscp} pair costs \csvq[0]{knobs_overhead}{what=rdtscp}{value} cycles
+of the \csvq[3]{knobs_overhead}{what=tsc_ghz}{value}\,GHz TSC
+($\approx$\csvq[1]{knobs_overhead}{what=rdtscp_ns}{value}\,ns). That bias is included in every percentile;
+it matters only for the fastest single-thread operations. The predicted \numrange{20}{40} cycles was right.
+The measured throughput cost of sampling is in \cref{tab:knobs}.
+
+\textbf{Coarse locking turns the tail into the common case.} At $T=1$ all three strategies have the
+same distribution (mixed $10^5$: p50 \csvq[0]{latency}{workload=mixed,strategy=coarse,threads=1}{p50_ns_median}\,ns,
+p99 \csvq[0]{latency}{workload=mixed,strategy=coarse,threads=1}{p99_ns_median}\,ns). With 8 threads on
+the coarse table the \emph{median} rises to
+\csvq[0]{latency}{workload=mixed,strategy=coarse,threads=8}{p50_ns_median}\,ns and p99 to
+\csvq[0]{latency}{workload=mixed,strategy=coarse,threads=8}{p99_ns_median}\,ns, about
+\cdsratioq[0]{latency}{workload=mixed,strategy=coarse,threads=8}{p99_ns_median}{latency}{workload=mixed,strategy=coarse,threads=1}{p99_ns_median}$\times$
+the single-thread p99. p95 is already
+\csvq[0]{latency}{workload=mixed,strategy=coarse,threads=8}{p95_ns_median}\,ns. At least one in twenty
+operations finds the lock held long enough to sleep in the kernel, and pays a \code{futex} wake-up of
+several microseconds. That is the bimodal shape the hypothesis predicted: most acquisitions spin briefly
+on a handed-over lock, and the rest pay a sleep and wake-up.
+
+\textbf{Striped tails stay short.} Striped p99 at $T=8$ is
+\csvq[0]{latency}{workload=mixed,strategy=striped,threads=8}{p99_ns_median}\,ns, which is
+\cdsratioq[1]{latency}{workload=mixed,strategy=striped,threads=8}{p99_ns_median}{latency}{workload=mixed,strategy=striped,threads=1}{p99_ns_median}$\times$
+its single-thread p99, better than the predicted \numrange{2}{3}$\times$. Its p99.9
+(\csvq[0]{latency}{workload=mixed,strategy=striped,threads=8}{p999_ns_median}\,ns) shows the rare stripe
+collision that does wait. Under heavy skew this changes (\cref{sec:skew}: p99 of several microseconds at
+Zipf 1.2). With SMT ($T=16$) the striped p99 rises further
+(\csvq[0]{latency}{workload=mixed,strategy=striped,threads=16}{p99_ns_median}\,ns), because two threads
+share one core's pipeline. Reader-writer locks have slightly \emph{shorter} p99.9 tails for lookups at
+$T=8$ (\csvq[0]{latency}{workload=lookup,strategy=rwlock,threads=8}{p999_ns_median} vs.\
+\csvq[0]{latency}{workload=lookup,strategy=striped,threads=8}{p999_ns_median}\,ns), the one place where
+read-sharing visibly helps with uniform keys.

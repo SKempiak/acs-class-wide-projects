@@ -1,0 +1,73 @@
+% !TeX root = ../main.tex
+\section{Design}\label{sec:design}
+\rubric{Correctness and implementation}{25}{Operations correct under concurrency; invariants documented
+(with \cref{sec:correctness}).}
+\rubric{Synchronization comparison}{25}{Coarse baseline plus a second strategy with clear design
+reasoning (results in \cref{sec:scaling,sec:stripes}).}
+
+\subsection{Data structure}
+The table (\code{src/ht.c}, \code{src/ht.h}) uses separate chaining. Keys are 64-bit integers and
+values a fixed \qty{16}{\byte} payload; a node is \{key, value, next\} = \qty{32}{\byte}, two per cache
+line. The API is \code{ht_insert(k,v)} (insert-or-update; returns 1 if the key was new),
+\code{ht_find(k,\&v)}, \code{ht_erase(k)} and \code{ht_size()}. The hash is the MurmurHash3 64-bit
+finaliser, and the bucket is
+$b = \lfloor h(k)\cdot B / 2^{64}\rfloor$, computed with Lemire's multiply-shift reduction \cite{lemire2019fast}.
+This needs no division, and $B$ need not be a power of two, so we set $B=n$ and the load factor is
+exactly 1 at the nominal dataset size.
+
+\paragraph{No resizing (design decision).} $B$ is fixed at creation, so a key maps to the same bucket and
+stripe for the table's whole life and every operation takes exactly one lock. A resize would need all $S$
+locks (in a fixed order) or a global reader-writer lock touched by every operation, which would put a
+shared line back on every operation's path: exactly the hot spot this project studies. The cost is a
+load factor that is right only near the creation size; the workloads keep the size near $n$.
+
+\subsection{Synchronization strategies}
+All three strategies run the same table code and are selected at run time (\code{--strategy}).
+\begin{description}[style=nextline,nosep]
+  \item[Coarse] One global \code{pthread_mutex_t}. It is implemented as the striped table with
+        $S=1$, so the coarse/striped comparison isolates the effect of the stripe count.
+  \item[Striped] $S$ mutexes (default $S=1024$, a power of two); bucket $b$ is protected by stripe
+        $b \bmod S$. Each stripe slot holds the lock and that stripe's element count. With
+        \code{--pad 64} (default) each slot is padded and aligned to one \qty{64}{\byte} line; with
+        \code{--pad 128} to an adjacent-line pair; with \code{--pad 0} slots are packed at their
+        natural \qty{48}{\byte}, so neighbouring stripes share lines (\cref{sec:stripes}).
+  \item[Striped rwlock] $S$ \code{pthread_rwlock_t} stripes: \code{find} takes the read side, and
+        \code{insert}/\code{erase} the write side. We chose rwlocks as the optional third strategy
+        because they are the textbook answer to read-mostly workloads; whether that holds for critical
+        sections of tens of nanoseconds is the question. (A spinlock mainly matters under
+        oversubscription, which pinned runs avoid.)
+\end{description}
+glibc's default (non-adaptive) mutex is used: one CAS when free, otherwise a \code{futex} sleep.
+The default rwlock prefers readers.
+
+\paragraph{Node allocation.} By default nodes come from a per-thread pool: a thread-local free list
+refilled from \qty{64}{\kibi\byte} chunks. A node freed by thread $X$ goes onto $X$'s list, so
+nodes migrate between threads, and memory is not returned before exit. \code{--alloc malloc} uses
+glibc \code{malloc}/\code{free} instead; \cref{sec:knobs} measures the difference. The node is
+allocated inside the critical section, so an update never allocates and frees a node it did not need.
+
+\subsection{Invariants, lock ordering and memory safety}
+\begin{description}[style=nextline,nosep]
+  \item[I1 (uniqueness)] A key is present at most once.
+  \item[I2 (placement)] A node with key $k$ is in exactly the chain of bucket $b(k)$.
+  \item[I3 (counts)] When the table is quiescent, each stripe's count equals the number of nodes in
+        its buckets, and \code{ht_size()} equals the sum of all chain lengths.
+  \item[Lock ordering] Every operation acquires exactly one stripe lock (that of $b(k)$) and releases it
+        before returning, and no code path holds two table locks. With no hold-and-wait there can be no
+        cycle in the waits-for graph, so there is no deadlock. \code{ht_size()} takes no lock.
+  \item[Memory safety] Chains are traversed only while holding their stripe lock; there are no
+        lock-free reads. \code{erase} unlinks a node while holding the write side of that lock and
+        frees it after the unlock. Every thread that could reach the node must first acquire that
+        lock, and by then the node is unreachable, so no thread can use it after it is freed. An ASan
+        build with the \code{malloc} allocator checks this (\cref{sec:correctness}).
+  \item[\code{size()} semantics] Each stripe count is changed only under its stripe lock, but is
+        stored as a relaxed atomic so that the lock-free reader \code{ht_size()} is not a data race.
+        \code{ht_size()} sums the counts one stripe at a time. Each count is exact when it is read,
+        but the counts are read at different instants, so the sum is \emph{not} linearizable: a key
+        erased from one stripe and inserted into another during the scan can be counted twice or not
+        at all. When the table is quiescent the sum is exact. The alternative
+        \code{--size-mode global} keeps one relaxed atomic counter on its own line. Its value is
+        linearizable, but every insert and erase on every core writes that line;
+        \cref{sec:knobs} measures the cost.
+\end{description}
+\code{ht_check()} verifies I1--I3 on a quiescent table and runs at the end of every benchmark run.

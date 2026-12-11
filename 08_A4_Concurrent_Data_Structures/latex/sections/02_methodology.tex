@@ -1,0 +1,97 @@
+% !TeX root = ../main.tex
+\section{Methodology}\label{sec:method}
+\rubric{Experimental rigor}{20}{Controlled thread scaling, counters, repetitions and reproducible scripts.}
+
+\subsection{Platform and constraints}
+\newcommand{\acspinning}{workers pinned with \code{pthread_setaffinity_np}: $T=1,2,4,8$ on distinct
+physical cores 1..$T$; $T=16$ on cores 1--8 \emph{and} their SMT siblings 11--18 (labelled
+\enquote{SMT}); main thread (prefill, timing, no measured work) on CPU 9; CPUs 0/10 never used for
+timed runs}
+\newcommand{\acsenvextra}{%
+  Constraints & no root: governor \code{powersave} (HWP, EPP \code{balance_performance}) and turbo
+                \emph{on} could not be changed; \code{perf_event_paranoid}=2 (user-space counters only);
+                no CUDA toolkit, so the optional GPU extension was skipped \\
+  Sharing     & three other agents used the machine at the same time: their builds and tests ran on CPUs
+                0/10, and all timed runs (from every agent) were serialised by one lock file \\
+}
+\input{../../00_common/latex/environment_table}
+
+\Cref{tab:environment} lists the machine. Because the frequency could not be fixed, every run records
+its effective core clock: from its own counters,
+$f_\text{eff}=f_\text{TSC}\cdot\text{cycles:u}/\text{ref-cycles:u}$ (\code{ghz} column), where
+\code{ref-cycles} ticks at the TSC rate ($f_\text{TSC}=\qty{2.808}{\giga\hertz}$, calibrated against
+\code{CLOCK_MONOTONIC_RAW} in every run) while the core is unhalted in user mode. Across all scaling runs
+the median effective clock ranged from \csvq[2]{freq_summary}{what=scaling}{ghz_min} to
+\csvq[2]{freq_summary}{what=scaling}{ghz_max}\,GHz (lower with more active cores, as expected with
+turbo), so throughput differences of a few percent between thread counts are partly frequency
+differences. We compare strategies \emph{at the same thread count}, where the active-core count, and
+thus the turbo bin, is the same.
+
+\subsection{Benchmark harness}
+\code{build/htbench} runs one configuration and one repetition and prints one CSV row. The key space has
+$K=2n$ keys, and the table is prefilled with a random half, so uniform finds hit
+\qty{50}{\percent} of the time (measured hit rate \csvq[3]{scaling}{workload=lookup,strategy=striped,n=1000000,threads=8}{find_hit_rate_median}).
+Operations and keys come from a per-thread SplitMix64 generator in the timed loop ($\approx$\qty{1}{\nano\second});
+Zipf keys are pre-generated per thread. The workloads are:
+\begin{description}[style=nextline,nosep]
+  \item[\code{lookup}] \qty{100}{\percent} find.
+  \item[\code{mixed}] \qty{70}{\percent} find, \qty{15}{\percent} insert, \qty{15}{\percent} erase. Inserts and
+        erases each succeed about half the time, so the size stays at $\approx n$.
+  \item[\code{erase}] (\enquote{erase-heavy}) \qty{50}{\percent} erase, \qty{50}{\percent} insert, so the size also
+        stays at $\approx n$ and half of all operations unlink and free a node.
+  \item[\code{insert}] (insert-only) builds the table from empty: each thread inserts a disjoint slice
+        of the same $n$ keys. Insert-only cannot reach a steady state, so it is defined by \emph{work}:
+        rounds of $n$ inserts, with each thread erasing its own slice again between rounds (untimed), until
+        the measured time reaches the duration. Over a round the load factor grows from 0 to 1.
+\end{description}
+\textbf{Fixed duration.} The steady-state workloads run for \qty{300}{\milli\second} after a
+\qty{100}{\milli\second} warm-up on the same threads, with phases separated by a spin barrier. This gives
+every configuration the same window although coarse at $T=16$ is
+\cdsratioq[0]{scaling}{workload=mixed,strategy=striped,n=10000,threads=16}{mops_median}{scaling}{workload=mixed,strategy=coarse,n=10000,threads=16}{mops_median}$\times$
+slower than striped (mixed, $10^4$), keeps all threads busy to the end, and bounds our time on the shared
+machine. Throughput is total operations over the window from the first start to the last stop.
+
+\textbf{Latency.} Every 64th operation is bracketed by \code{rdtscp}. Samples from all threads are
+pooled, and the run reports p50/p95/p99/p99.9. An empty \code{rdtscp} pair costs a median
+\csvq[0]{knobs_overhead}{what=rdtscp}{value} cycles
+($\approx$\csvq[1]{knobs_overhead}{what=rdtscp_ns}{value}\,ns), included in every sample and
+not subtracted. Sampling changes single-thread throughput by under \qty{3}{\percent}; at $T=8$ its
+effect is below the run-to-run noise (\cref{sec:knobs}).
+
+\textbf{Counters.} Each worker opens a user-space counter group with \code{perf_event_open}, enabled only
+for the measured window; the groups are summed. Events: \code{cycles}, \code{instructions},
+\code{ref-cycles}, \code{mem_load_l3_hit_retired.xsnp_hitm} (loads served from a \emph{modified} line in
+another core: \enquote{HITM}), \code{longest_lat_cache.miss} (L3 misses) and
+\code{offcore_requests.demand_rfo} (read-for-ownership requests leaving the core, including locked
+instructions). Three general-purpose plus three fixed counters need no multiplexing (minimum
+running/enabled ratio \csvq[3]{freq_summary}{what=scaling}{pc_running_min}). Kernel time, e.g.\
+\code{futex} sleeps, is not counted, so values under heavy contention are lower bounds.
+
+\subsection{Repetitions, interleaving and statistics}
+Every point is repeated 5 times. Repetitions are \emph{interleaved}: \code{scripts/run.sh} runs every
+configuration of an experiment once per repetition, in an order shuffled with a per-repetition seed, so slow
+drift (turbo budget, other agents' builds on CPUs 0/10) is spread over all configurations instead of
+biasing one. We report the median, with the inter-quartile range (IQR) as error bars and in brackets.
+Speedups are ratios of medians. The \code{scaling_mixed} experiment was run twice (the second time
+with a new seed, after its $n=10^6$, $T=8$ striped point came out bimodal), and both runs are pooled, i.e.\
+10 repetitions per point; no run was discarded.
+
+\begin{knobs}
+  Strategies   & coarse (one mutex); striped ($S=1024$ mutexes, padded to \qty{64}{\byte}); striped rwlock ($S=1024$) \\
+  Dataset      & $n\in\{10^4,10^5,10^6\}$ keys, $B=n$ buckets, key space $2n$ \\
+  Threads      & 1, 2, 4, 8 (physical cores 1--8); 16 = cores 1--8 + SMT siblings 11--18 \\
+  Timing       & \qty{100}{\milli\second} warm-up + \qty{300}{\milli\second} measured (insert: rounds until \qty{300}{\milli\second}); 5 interleaved reps \\
+  Build        & \code{gcc -std=gnu11 -O2 -march=native -pthread}, GCC~16.2.1 \\
+  Driver       & \code{scripts/run.sh <experiment>}, one experiment per lock acquisition; \code{scripts/process.py} \\
+\end{knobs}
+
+\textbf{Footprint.} \qty{8}{\byte} of bucket pointer plus a \qty{32}{\byte} node per key, plus the
+\qty{64}{\kibi\byte} stripe array: $n=10^4$ is $\approx$\qty{400}{\kibi\byte} (L2-resident only once split
+over 2+ cores), $10^5$ is $\approx$\qty{4}{\mebi\byte} (L3), and $10^6$ is $\approx$\qty{40}{\mebi\byte},
+twice the L3, so most operations miss to DRAM.
+
+\textbf{Shared machine.} Other agents' development work (builds, tests) ran on CPUs 0/10 during our
+runs, and all timed runs of every agent were serialised by one \code{flock} lock, one experiment per
+acquisition; our timed runs never used CPUs 0/10. The residual noise is noted where visible. Each raw run
+directory stores \code{env.txt} (with load average and top processes), \code{build.txt} and
+\code{commands.txt}.

@@ -1,0 +1,1 @@
+FAIL insrace  strategy=coarse  S=1     pad=64  alloc=pool   round 1/50: key 0 reported new by 3 inserts

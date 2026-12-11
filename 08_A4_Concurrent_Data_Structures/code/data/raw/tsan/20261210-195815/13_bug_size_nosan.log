@@ -1,0 +1,1 @@
+FAIL overlap  strategy=striped S=16    pad=64  alloc=pool   epoch 105/200: I3: ht_size()=41 but 39 nodes

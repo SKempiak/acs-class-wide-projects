@@ -1,0 +1,1 @@
+FAIL insrace  strategy=striped S=16    pad=64  alloc=pool   round 1/50: key 719 reported new by 2 inserts

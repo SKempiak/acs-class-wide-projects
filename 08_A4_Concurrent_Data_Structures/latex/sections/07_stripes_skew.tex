@@ -1,0 +1,235 @@
+% !TeX root = ../main.tex
+\section{Stripe Count, Lock Padding, Skew and Shared Metadata}\label{sec:stripes}
+\rubric{Stress/race/false-sharing tests}{20}{Second false-sharing experiment: stripe locks packed vs.\ padded inside the table.}
+\rubric{Analysis and insight}{25}{Contention points and coherence hot spots: lock array, hot stripe under skew, shared size counter.}
+
+\subsection{Stripe count and lock padding}
+\begin{hypothesis}
+  Throughput should rise steeply from $S=1$ to $S\approx 4T$--$16T$ (contention disappears) and then
+  flatten. At large $S$ the lock array ($4096\times\qty{64}{\byte}=\qty{256}{\kibi\byte}$) no longer fits
+  in L1/L2, so there may be a small drop. Packed (unpadded) locks should hurt at medium $S$, where
+  neighbouring stripes in one line are used by different threads. We expected at most
+  \qtyrange{10}{20}{\percent}, because a random operation touches more bucket and node lines than lock
+  lines.
+\end{hypothesis}
+\begin{knobs}
+  Fixed  & striped mutexes; $n=10^5$; $T=8$ (cores 1--8); mixed and lookup; 5 interleaved repetitions \\
+  Varied & $S\in\{1,4,16,64,256,1024,4096\}$ ($S=1$ is the coarse table); stripe slots packed
+           (\qty{48}{\byte}, \code{--pad 0}), \qty{64}{\byte}- or \qty{128}{\byte}-padded \\
+  Script & \code{scripts/run.sh stripes} \\
+\end{knobs}
+
+\begin{figure}[tbp]
+  \centering
+  \IfDataExists{stripes}{%
+  \begin{tikzpicture}
+    \begin{groupplot}[group style={group size=2 by 2, horizontal sep=1.3cm, vertical sep=0.9cm,
+        xlabels at=edge bottom, xticklabels at=edge bottom},
+      acs, width=0.5\linewidth, height=0.33\linewidth, xmode=log, log basis x=2,
+      xtick={1,4,16,64,256,1024,4096}, xticklabels={1,4,16,64,256,1024,4096},
+      xlabel={stripes $S$}, title style={font=\small}]
+      \nextgroupplot[title={mixed 70/30}, ylabel={Mops/s}, ymode=log, legend to name=striplegend, legend columns=3]
+        \foreach \P/\St in {0/{BrickRed,mark=square*},64/{NavyBlue,mark=*},128/{ForestGreen,mark=triangle*,densely dashed}}{%
+          \edef\cdsCmd{\noexpand\addplot+[\St, thick, mark size=1.6pt, iqr bars, error bar style={solid,thin}]
+            table[x=stripes, y=mops_median, iqr of=mops, only if={workload}{mixed}, only if={pad}{\P}] {data/stripes.csv};}\cdsCmd}
+        \legend{packed (48 B slots), padded 64 B, padded 128 B}
+      \nextgroupplot[title={lookup}, ymode=log]
+        \foreach \P/\St in {0/{BrickRed,mark=square*},64/{NavyBlue,mark=*},128/{ForestGreen,mark=triangle*,densely dashed}}{%
+          \edef\cdsCmd{\noexpand\addplot+[\St, thick, mark size=1.6pt, iqr bars, error bar style={solid,thin}]
+            table[x=stripes, y=mops_median, iqr of=mops, only if={workload}{lookup}, only if={pad}{\P}] {data/stripes.csv};}\cdsCmd}
+      \nextgroupplot[ylabel={HITM loads / 1000 ops}]
+        \foreach \P/\St in {0/{BrickRed,mark=square*},64/{NavyBlue,mark=*},128/{ForestGreen,mark=triangle*,densely dashed}}{%
+          \edef\cdsCmd{\noexpand\addplot+[\St, thick, mark size=1.6pt]
+            table[x=stripes, y=hitm_per_kop_median, only if={workload}{mixed}, only if={pad}{\P}] {data/stripes.csv};}\cdsCmd}
+      \nextgroupplot[]
+        \foreach \P/\St in {0/{BrickRed,mark=square*},64/{NavyBlue,mark=*},128/{ForestGreen,mark=triangle*,densely dashed}}{%
+          \edef\cdsCmd{\noexpand\addplot+[\St, thick, mark size=1.6pt]
+            table[x=stripes, y=hitm_per_kop_median, only if={workload}{lookup}, only if={pad}{\P}] {data/stripes.csv};}\cdsCmd}
+    \end{groupplot}
+  \end{tikzpicture}\\[2pt]
+  \pgfplotslegendfromname{striplegend}}
+  \caption{Stripe-count sweep at $T=8$, $n=10^5$: throughput (top; median and IQR) and cross-core HITM
+  loads per 1000 operations (bottom). Data: \code{stripes.csv}.}\label{fig:stripes}
+\end{figure}
+
+\textbf{Stripe count.} With $S=1$ (the coarse table) eight threads reach only
+\csvq[1]{stripes}{workload=mixed,stripes=1,pad=64}{mops_median}\,Mops/s on the mixed workload. Throughput
+then rises with $S$ over the whole range: to
+\csvq[1]{stripes}{workload=mixed,stripes=64,pad=64}{mops_median} at $S=64$ and
+\csvq[1]{stripes}{workload=mixed,stripes=1024,pad=64}{mops_median} at $S=1024$, and it is still rising
+slightly at 4096 (\csvq[1]{stripes}{workload=mixed,stripes=4096,pad=64}{mops_median}). It does
+\emph{not} flatten at $S\approx 4T$--$16T$ as hypothesised: beyond waiting, the \emph{transfer} of lock
+lines limits throughput, and the chance that the needed lock line was last written by another core falls
+only slowly with $S$. HITM per operation falls from
+\csvq{stripes}{workload=mixed,stripes=1,pad=64}{hitm_per_kop_median} to
+\csvq{stripes}{workload=mixed,stripes=1024,pad=64}{hitm_per_kop_median} per 1000 operations. The default $S=1024$ captures nearly all of the gain.
+
+\textbf{Packed versus padded locks (false sharing inside the table).} Packing the \qty{48}{\byte} stripe
+slots so that neighbouring stripes share lines costs
+\cdslossq[0]{stripes}{workload=lookup,stripes=256,pad=0}{mops_median}{stripes}{workload=lookup,stripes=256,pad=64}{mops_median}\,\%
+for lookups at $S=256$ and
+\cdslossq[0]{stripes}{workload=mixed,stripes=16,pad=0}{mops_median}{stripes}{workload=mixed,stripes=16,pad=64}{mops_median}\,\%
+for mixed at $S=16$, with higher HITM, as expected; the cost vanishes at $S\ge1024$.
+
+\textbf{The surprise: \qty{128}{\byte} padding matters here.} In \cref{sec:false-sharing} the counter
+microbenchmark showed no difference between \qty{64}{\byte} and \qty{128}{\byte} padding. Inside the
+table, \qty{128}{\byte} slots are clearly faster at medium stripe counts: lookups at $S=64$ run at
+\csvq[1]{stripes}{workload=lookup,stripes=64,pad=128}{mops_median} versus
+\csvq[1]{stripes}{workload=lookup,stripes=64,pad=64}{mops_median}\,Mops/s
+(\cdspctq[0]{stripes}{workload=lookup,stripes=64,pad=128}{mops_median}{stripes}{workload=lookup,stripes=64,pad=64}{mops_median}\,\%)
+and off-core RFOs drop from \csvq{stripes}{workload=lookup,stripes=64,pad=64}{rfo_per_kop_median} to
+\csvq{stripes}{workload=lookup,stripes=64,pad=128}{rfo_per_kop_median} per 1000 operations. The gap closes
+at $S\ge1024$. A counter, once owned, never misses; a stripe lock line misses on nearly every acquisition, and on a
+miss the L2 spatial prefetcher also fetches the other line of the aligned \qty{128}{\byte} pair
+\cite{intel_opt_manual}. With \qty{64}{\byte} slots that buddy is a neighbouring stripe's lock, possibly
+held by another core. This fits the RFO counts but is unproven (disabling the prefetcher needs root), and
+HITM moves the other way, which we cannot explain. Lesson: \qty{64}{\byte} padding, the usual advice and
+what our own microbenchmark supported, was not enough for this lock array; a microbenchmark whose lines
+never miss does not represent the data structure.
+
+
+\subsection{Skewed keys: a hot stripe}\label{sec:skew}
+\begin{hypothesis}
+  A Zipf distribution with $s\approx1$ concentrates \qtyrange{10}{20}{\percent} of accesses on a handful of
+  keys, and so on a handful of stripes. Striped locking at $T=8$ should lose a large part of its
+  advantage (hot-stripe lock ping-pong, more HITM per operation). Coarse locking should be almost unaffected:
+  it is already serialised, and the hot keys' better cache locality may even help it. At $T=1$ skew should
+  \emph{help} every strategy, because the hot keys stay cached.
+\end{hypothesis}
+\begin{knobs}
+  Fixed  & $n=10^6$, $S=1024$ padded; mixed and lookup; 5 interleaved repetitions \\
+  Varied & key distribution uniform or Zipf $s\in\{0.99, 1.2\}$ over the $2n$ keys (rank $r$ has
+           probability $\propto r^{-s}$ \cite{gray1994quickly}); strategy; $T\in\{1,8\}$ \\
+  Script & \code{scripts/run.sh skew} \\
+\end{knobs}
+
+\begin{figure}[tbp]
+  \centering
+  \IfDataExists{skew}{%
+  \begin{tikzpicture}
+    \begin{groupplot}[group style={group size=2 by 1, horizontal sep=1.3cm, ylabels at=edge left},
+      acs, width=0.5\linewidth, height=0.38\linewidth, ybar=0.6pt, /pgf/bar width=7pt, ymode=log,
+      log origin=infty, log ticks with fixed point, xtick={0,1,2},
+      xticklabels={uniform, Zipf 0.99, Zipf 1.2}, enlarge x limits=0.25, ylabel={Mops/s at $T=8$},
+      title style={font=\small}]
+      \nextgroupplot[title={mixed 70/30}, legend to name=skewlegend, legend columns=3]
+        \foreach \S/\C in {coarse/BrickRed, striped/NavyBlue, rwlock/ForestGreen}{%
+          \edef\cdsCmd{\noexpand\addplot+[fill=\C!60, draw=\C, iqr bars]
+            table[x=zidx, y=mops_median, iqr of=mops, only if={workload}{mixed}, only if={threads}{8},
+                  only if={strategy}{\S}] {data/skew.csv};}\cdsCmd}
+        \legend{coarse, striped, rwlock}
+      \nextgroupplot[title={lookup}]
+        \foreach \S/\C in {coarse/BrickRed, striped/NavyBlue, rwlock/ForestGreen}{%
+          \edef\cdsCmd{\noexpand\addplot+[fill=\C!60, draw=\C, iqr bars]
+            table[x=zidx, y=mops_median, iqr of=mops, only if={workload}{lookup}, only if={threads}{8},
+                  only if={strategy}{\S}] {data/skew.csv};}\cdsCmd}
+    \end{groupplot}
+  \end{tikzpicture}\\[2pt]
+  \pgfplotslegendfromname{skewlegend}}
+  \caption{Throughput at $T=8$ under key skew ($n=10^6$; median and IQR). Data: \code{skew.csv}.}\label{fig:skew}
+\end{figure}
+
+\textbf{At one thread, skew helps.} Every strategy is faster with Zipf keys at $T=1$, by
+\csvq[2]{skew}{workload=mixed,strategy=striped,zipf=0.99,threads=1}{rel_uniform}$\times$ (Zipf 0.99) and
+\csvq[2]{skew}{workload=mixed,strategy=striped,zipf=1.2,threads=1}{rel_uniform}$\times$ (Zipf 1.2) for striped mixed, because hot keys stay
+in cache: L3 misses per 1000 operations fall from \csvq[0]{skew}{workload=mixed,strategy=striped,zipf=0,threads=1}{llc_per_kop_median} to
+\csvq[0]{skew}{workload=mixed,strategy=striped,zipf=1.2,threads=1}{llc_per_kop_median}. Coarse locking benefits even at $T=8$
+(\csvq[2]{skew}{workload=mixed,strategy=coarse,zipf=1.2,threads=8}{rel_uniform}$\times$), as hypothesised: it is serialised anyway, and
+shorter critical sections are all it can gain.
+
+\textbf{At eight threads, a hot stripe appears.} For striped mutexes, Zipf 0.99 is roughly neutral
+(\csvq[2]{skew}{workload=mixed,strategy=striped,zipf=0.99,threads=8}{rel_uniform}$\times$ mixed): the cache benefit and the extra contention
+cancel. At Zipf 1.2, where the hottest key alone receives \qty{19}{\percent} of all operations and the top ten \qty{46}{\percent} (computed from the distribution over $2n$ keys; \qty{6}{\percent} and \qty{18}{\percent} at 0.99), throughput
+falls to \csvq[2]{skew}{workload=mixed,strategy=striped,zipf=1.2,threads=8}{rel_uniform}$\times$ the uniform value
+(\csvq[1]{skew}{workload=mixed,strategy=striped,zipf=1.2,threads=8}{mops_median}\,Mops/s), HITM rises from
+\csvq[0]{skew}{workload=mixed,strategy=striped,zipf=0,threads=8}{hitm_per_kop_median} to \csvq[0]{skew}{workload=mixed,strategy=striped,zipf=1.2,threads=8}{hitm_per_kop_median}
+per 1000 operations, and p99 latency rises from \csvq[0]{skew}{workload=mixed,strategy=striped,zipf=0,threads=8}{p99_ns_median}\,ns to
+\csvq[0]{skew}{workload=mixed,strategy=striped,zipf=1.2,threads=8}{p99_ns_median}\,ns. The
+hottest keys' stripes now behave like the coarse lock: striping spreads \emph{keys}, not \emph{accesses}.
+This confirms the hypothesis for $s=1.2$; for $s=0.99$ the predicted loss did not appear.
+
+\textbf{The one regime where rwlocks win, and the one where they fail.} With read-only hot keys,
+striped rwlocks are the fastest strategy: Zipf 0.99 lookups run at
+\csvq[1]{skew}{workload=lookup,strategy=rwlock,zipf=0.99,threads=8}{mops_median} versus \csvq[1]{skew}{workload=lookup,strategy=striped,zipf=0.99,threads=8}{mops_median}\,Mops/s
+for mutexes, and at Zipf 1.2 \csvq[1]{skew}{workload=lookup,strategy=rwlock,zipf=1.2,threads=8}{mops_median} versus
+\csvq[1]{skew}{workload=lookup,strategy=striped,zipf=1.2,threads=8}{mops_median}. Readers of a hot stripe still bounce the lock line but no
+longer wait for each other's critical sections (which include DRAM misses). With \qty{30}{\percent} writes
+the picture inverts. At Zipf 1.2 the rwlock table falls to
+\csvq[1]{skew}{workload=mixed,strategy=rwlock,zipf=1.2,threads=8}{mops_median}\,Mops/s
+(\csvq[2]{skew}{workload=mixed,strategy=rwlock,zipf=1.2,threads=8}{rel_uniform}$\times$ its uniform value, below the striped mutex's
+\csvq[1]{skew}{workload=mixed,strategy=striped,zipf=1.2,threads=8}{mops_median}), with p99 \csvq[0]{skew}{workload=mixed,strategy=rwlock,zipf=1.2,threads=8}{p99_ns_median}\,ns.
+glibc's default rwlock prefers readers, so a writer to a hot stripe waits for the reader stream to
+drain. Read-sharing helps only when the workload really is read-only.
+
+
+\subsection{Shared metadata and allocator}\label{sec:knobs}
+\begin{hypothesis}
+  A single global atomic size counter is one line written by every insert and erase on every core. At
+  $T=8$ on the write-heavy workloads we expected a \qtyrange{20}{50}{\percent} throughput loss against
+  per-stripe counts, with \numrange{0.3}{1} extra HITM/RFO per operation. Node allocation: glibc's tcache
+  makes \code{malloc} fast at $T=1$ (under \qty{10}{\percent} difference from the pool). At $T=8$, erases free
+  nodes that other threads allocated, which glibc must return to remote arenas, so we expected
+  \code{malloc} to be \qtyrange{10}{30}{\percent} slower. Latency sampling every 64th operation should cost
+  under a few percent.
+\end{hypothesis}
+
+\begin{table}[tbp]
+  \centering\small
+  \caption{Variants of the striped table ($S=1024$, $n=10^5$) relative to the baseline (per-stripe size
+  counts, per-thread node pool, latency sampling every 64th op), and the coarse table with and without
+  latency sampling, all at $T=8$ (the $T=1$ rows are in \code{knobs.csv}). Medians of 5 repetitions.}\label{tab:knobs}
+  \IfDataExists{knobs}{%
+    \cdsload{knobs}\def\cdsRows{}%
+    \pgfplotsforeachungrouped \cdsR in {0,...,\cdsLast}{%
+      \cdsstr{workload}\tA\cdsstr{strategy}\tB\cdsstr{variant}\tC\cdsstr{threads}\tD
+      \cdsiqr[1]{mops}\tE\cdsget[3]{rel_baseline}\tF\cdsget[0]{hitm_per_kop_median}\tG\cdsget[0]{rfo_per_kop_median}\tH
+      \edef\tDD{\tD}\ifx\tDD\cdsKeepEight
+      \eappto\cdsRows{\expandonce\tA & \expandonce\tB & \noexpand\code{\expandonce\tC} & \expandonce\tE &
+        \expandonce\tF & \expandonce\tG & \expandonce\tH\noexpand\\}\fi}%
+    \setlength{\tabcolsep}{4pt}\footnotesize
+    \begin{tabular}{@{}lllrrrr@{}}
+      \toprule
+      Workload & Strategy & Variant & Mops/s [IQR] & vs.\ baseline & HITM/k & RFO/k \\
+      \midrule
+      \cdsRows
+      \bottomrule
+    \end{tabular}}
+\end{table}
+
+\textbf{A global size counter is the second coarse lock.} Replacing the per-stripe counts with one
+atomic counter (on its own line) costs up to
+\cdslossq[0]{knobs}{strategy=striped,workload=erase,threads=1,variant=global_size}{mops_median}{knobs}{strategy=striped,workload=erase,threads=1,variant=baseline}{mops_median}\,\%
+at $T=1$ (an extra locked instruction per write) but halves the 8-thread mixed throughput
+(\csvq[2]{knobs}{strategy=striped,workload=mixed,threads=8,variant=global_size}{rel_baseline}$\times$
+baseline). Erase-heavy work drops to
+\csvq[2]{knobs}{strategy=striped,workload=erase,threads=8,variant=global_size}{rel_baseline}$\times$ and
+insert-only to \csvq[2]{knobs}{strategy=striped,workload=insert,threads=8,variant=global_size}{rel_baseline}$\times$,
+which is \emph{slower than one thread} with the same counter
+(\csvq[1]{knobs}{strategy=striped,workload=insert,threads=8,variant=global_size}{mops_median} vs.\
+\csvq[1]{knobs}{strategy=striped,workload=insert,threads=1,variant=global_size}{mops_median}\,Mops/s). The
+signature is in the RFO column: \csvq[0]{knobs}{strategy=striped,workload=insert,threads=8,variant=global_size}{rfo_per_kop_median}
+off-core RFOs per 1000 inserts, against \csvq[0]{knobs}{strategy=striped,workload=insert,threads=8,variant=baseline}{rfo_per_kop_median}
+for the baseline: every \code{lock xadd} needs the line exclusive. HITM loads actually go \emph{down}, because an
+atomic RMW is counted as an RFO, not as a load. The loss far exceeds our
+\qtyrange{20}{50}{\percent} guess: an exact \code{size()} would cost more than the rest of the table, which
+is why \code{ht_size()} sums per-stripe counts (\cref{sec:design}).
+
+\textbf{Allocator.} glibc \code{malloc} in place of the per-thread pool costs
+\cdslossq[0]{knobs}{strategy=striped,workload=insert,threads=1,variant=malloc}{mops_median}{knobs}{strategy=striped,workload=insert,threads=1,variant=baseline}{mops_median}\,\%
+for insert-only at $T=1$, much more than the \qty{10}{\percent} we expected. Presumably the pool's bump-pointer
+allocation of 32-byte nodes is shorter than tcache's path (we did not profile it). At $T=8$ the cost is
+\cdslossq[0]{knobs}{strategy=striped,workload=insert,threads=8,variant=malloc}{mops_median}{knobs}{strategy=striped,workload=insert,threads=8,variant=baseline}{mops_median}\,\%
+(insert) and
+\cdslossq[0]{knobs}{strategy=striped,workload=mixed,threads=8,variant=malloc}{mops_median}{knobs}{strategy=striped,workload=mixed,threads=8,variant=baseline}{mops_median}\,\%
+(mixed), within the \qtyrange{10}{30}{\percent} we predicted for cross-thread frees.
+
+\textbf{Latency sampling.} Turning sampling off changes throughput by
+\cdspctq[0]{knobs}{strategy=striped,workload=mixed,threads=8,variant=nolat}{mops_median}{knobs}{strategy=striped,workload=mixed,threads=8,variant=baseline}{mops_median}\,\%
+to
+\cdspctq[0]{knobs}{strategy=striped,workload=insert,threads=8,variant=nolat}{mops_median}{knobs}{strategy=striped,workload=insert,threads=8,variant=baseline}{mops_median}\,\%
+at $T=8$ and by under \qty{3}{\percent} at $T=1$. The 8-thread differences have both signs (mixed is
+slower \emph{without} sampling, insert and erase faster), which no sampling cost can produce, so they are
+run-to-run variation larger than the effect, and we cannot resolve a sampling cost at $T=8$. Nor does
+sampling cause the coarse collapse: without it the coarse table runs at
+\csvq[2]{knobs}{strategy=coarse,workload=mixed,threads=8,variant=coarse_nolat}{rel_baseline}$\times$ the
+sampled throughput.

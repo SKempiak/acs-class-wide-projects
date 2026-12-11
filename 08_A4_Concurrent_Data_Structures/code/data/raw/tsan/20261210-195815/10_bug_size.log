@@ -1,0 +1,296 @@
+==================
+WARNING: ThreadSanitizer: data race (pid=141271)
+  Write of size 8 at 0x7240000000c0 by thread T2 (mutexes: write M0):
+    #0 count_add src/ht.c:98 (htstress-tsan-bug-size+0x60bd) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #1 ht_insert src/ht.c:219 (htstress-tsan-bug-size+0x60bd)
+    #2 overlap_thread src/htstress.c:234 (htstress-tsan-bug-size+0x4936) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #3 <null> <null> (libtsan.so.2+0x557e9) (BuildId: fad1b3f53c846e11570baa72e153cca909e3f7d2)
+
+  Previous read of size 8 at 0x7240000000c0 by thread T1:
+    #0 ht_size src/ht.c:245 (htstress-tsan-bug-size+0x6563) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #1 size_reader src/htstress.c:259 (htstress-tsan-bug-size+0x3c87) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #2 <null> <null> (libtsan.so.2+0x557e9) (BuildId: fad1b3f53c846e11570baa72e153cca909e3f7d2)
+
+  Location is heap block of size 256 at 0x724000000000 allocated by main thread:
+    #0 aligned_alloc <null> (libtsan.so.2+0x5b989) (BuildId: fad1b3f53c846e11570baa72e153cca909e3f7d2)
+    #1 ht_create src/ht.c:124 (htstress-tsan-bug-size+0x5924) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #2 test_overlap src/htstress.c:267 (htstress-tsan-bug-size+0x40f8) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #3 main src/htstress.c:397 (htstress-tsan-bug-size+0x561e) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+
+  Mutex M0 (0x726000000100) created at:
+    #0 pthread_mutex_init <null> (libtsan.so.2+0x6003f) (BuildId: fad1b3f53c846e11570baa72e153cca909e3f7d2)
+    #1 ht_create src/ht.c:146 (htstress-tsan-bug-size+0x5b45) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #2 test_overlap src/htstress.c:267 (htstress-tsan-bug-size+0x40f8) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #3 main src/htstress.c:397 (htstress-tsan-bug-size+0x561e) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+
+  Thread T2 (tid=141274, running) created by main thread at:
+    #0 pthread_create <null> (libtsan.so.2+0x616c9) (BuildId: fad1b3f53c846e11570baa72e153cca909e3f7d2)
+    #1 test_overlap src/htstress.c:280 (htstress-tsan-bug-size+0x4325) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #2 main src/htstress.c:397 (htstress-tsan-bug-size+0x561e) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+
+  Thread T1 (tid=141273, running) created by main thread at:
+    #0 pthread_create <null> (libtsan.so.2+0x616c9) (BuildId: fad1b3f53c846e11570baa72e153cca909e3f7d2)
+    #1 test_overlap src/htstress.c:274 (htstress-tsan-bug-size+0x419f) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #2 main src/htstress.c:397 (htstress-tsan-bug-size+0x561e) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+
+SUMMARY: ThreadSanitizer: data race src/ht.c:98 in count_add
+==================
+==================
+WARNING: ThreadSanitizer: data race (pid=141271)
+  Write of size 8 at 0x7240000000c0 by thread T3 (mutexes: write M0):
+    #0 count_add src/ht.c:98 (htstress-tsan-bug-size+0x60bd) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #1 ht_insert src/ht.c:219 (htstress-tsan-bug-size+0x60bd)
+    #2 overlap_thread src/htstress.c:234 (htstress-tsan-bug-size+0x4936) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #3 <null> <null> (libtsan.so.2+0x557e9) (BuildId: fad1b3f53c846e11570baa72e153cca909e3f7d2)
+
+  Previous write of size 8 at 0x7240000000c0 by thread T2 (mutexes: write M1):
+    #0 count_add src/ht.c:98 (htstress-tsan-bug-size+0x60bd) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #1 ht_insert src/ht.c:219 (htstress-tsan-bug-size+0x60bd)
+    #2 overlap_thread src/htstress.c:234 (htstress-tsan-bug-size+0x4936) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #3 <null> <null> (libtsan.so.2+0x557e9) (BuildId: fad1b3f53c846e11570baa72e153cca909e3f7d2)
+
+  Location is heap block of size 256 at 0x724000000000 allocated by main thread:
+    #0 aligned_alloc <null> (libtsan.so.2+0x5b989) (BuildId: fad1b3f53c846e11570baa72e153cca909e3f7d2)
+    #1 ht_create src/ht.c:124 (htstress-tsan-bug-size+0x5924) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #2 test_overlap src/htstress.c:267 (htstress-tsan-bug-size+0x40f8) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #3 main src/htstress.c:397 (htstress-tsan-bug-size+0x561e) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+
+  Mutex M0 (0x7260000001c0) created at:
+    #0 pthread_mutex_init <null> (libtsan.so.2+0x6003f) (BuildId: fad1b3f53c846e11570baa72e153cca909e3f7d2)
+    #1 ht_create src/ht.c:146 (htstress-tsan-bug-size+0x5b45) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #2 test_overlap src/htstress.c:267 (htstress-tsan-bug-size+0x40f8) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #3 main src/htstress.c:397 (htstress-tsan-bug-size+0x561e) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+
+  Mutex M1 (0x726000000000) created at:
+    #0 pthread_mutex_init <null> (libtsan.so.2+0x6003f) (BuildId: fad1b3f53c846e11570baa72e153cca909e3f7d2)
+    #1 ht_create src/ht.c:146 (htstress-tsan-bug-size+0x5b45) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #2 test_overlap src/htstress.c:267 (htstress-tsan-bug-size+0x40f8) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #3 main src/htstress.c:397 (htstress-tsan-bug-size+0x561e) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+
+  Thread T3 (tid=141275, running) created by main thread at:
+    #0 pthread_create <null> (libtsan.so.2+0x616c9) (BuildId: fad1b3f53c846e11570baa72e153cca909e3f7d2)
+    #1 test_overlap src/htstress.c:280 (htstress-tsan-bug-size+0x4325) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #2 main src/htstress.c:397 (htstress-tsan-bug-size+0x561e) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+
+  Thread T2 (tid=141274, running) created by main thread at:
+    #0 pthread_create <null> (libtsan.so.2+0x616c9) (BuildId: fad1b3f53c846e11570baa72e153cca909e3f7d2)
+    #1 test_overlap src/htstress.c:280 (htstress-tsan-bug-size+0x4325) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #2 main src/htstress.c:397 (htstress-tsan-bug-size+0x561e) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+
+SUMMARY: ThreadSanitizer: data race src/ht.c:98 in count_add
+==================
+==================
+WARNING: ThreadSanitizer: data race (pid=141271)
+  Write of size 8 at 0x7240000000c0 by thread T4 (mutexes: write M0):
+    #0 count_add src/ht.c:98 (htstress-tsan-bug-size+0x6472) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #1 ht_erase src/ht.c:233 (htstress-tsan-bug-size+0x6472)
+    #2 overlap_thread src/htstress.c:241 (htstress-tsan-bug-size+0x4a4b) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #3 <null> <null> (libtsan.so.2+0x557e9) (BuildId: fad1b3f53c846e11570baa72e153cca909e3f7d2)
+
+  Previous write of size 8 at 0x7240000000c0 by thread T3 (mutexes: write M1):
+    #0 count_add src/ht.c:98 (htstress-tsan-bug-size+0x6472) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #1 ht_erase src/ht.c:233 (htstress-tsan-bug-size+0x6472)
+    #2 overlap_thread src/htstress.c:241 (htstress-tsan-bug-size+0x4a4b) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #3 <null> <null> (libtsan.so.2+0x557e9) (BuildId: fad1b3f53c846e11570baa72e153cca909e3f7d2)
+
+  Location is heap block of size 256 at 0x724000000000 allocated by main thread:
+    #0 aligned_alloc <null> (libtsan.so.2+0x5b989) (BuildId: fad1b3f53c846e11570baa72e153cca909e3f7d2)
+    #1 ht_create src/ht.c:124 (htstress-tsan-bug-size+0x5924) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #2 test_overlap src/htstress.c:267 (htstress-tsan-bug-size+0x40f8) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #3 main src/htstress.c:397 (htstress-tsan-bug-size+0x561e) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+
+  Mutex M0 (0x7260000000c0) created at:
+    #0 pthread_mutex_init <null> (libtsan.so.2+0x6003f) (BuildId: fad1b3f53c846e11570baa72e153cca909e3f7d2)
+    #1 ht_create src/ht.c:146 (htstress-tsan-bug-size+0x5b45) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #2 test_overlap src/htstress.c:267 (htstress-tsan-bug-size+0x40f8) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #3 main src/htstress.c:397 (htstress-tsan-bug-size+0x561e) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+
+  Mutex M1 (0x726000000180) created at:
+    #0 pthread_mutex_init <null> (libtsan.so.2+0x6003f) (BuildId: fad1b3f53c846e11570baa72e153cca909e3f7d2)
+    #1 ht_create src/ht.c:146 (htstress-tsan-bug-size+0x5b45) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #2 test_overlap src/htstress.c:267 (htstress-tsan-bug-size+0x40f8) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #3 main src/htstress.c:397 (htstress-tsan-bug-size+0x561e) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+
+  Thread T4 (tid=141276, running) created by main thread at:
+    #0 pthread_create <null> (libtsan.so.2+0x616c9) (BuildId: fad1b3f53c846e11570baa72e153cca909e3f7d2)
+    #1 test_overlap src/htstress.c:280 (htstress-tsan-bug-size+0x4325) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #2 main src/htstress.c:397 (htstress-tsan-bug-size+0x561e) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+
+  Thread T3 (tid=141275, running) created by main thread at:
+    #0 pthread_create <null> (libtsan.so.2+0x616c9) (BuildId: fad1b3f53c846e11570baa72e153cca909e3f7d2)
+    #1 test_overlap src/htstress.c:280 (htstress-tsan-bug-size+0x4325) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #2 main src/htstress.c:397 (htstress-tsan-bug-size+0x561e) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+
+SUMMARY: ThreadSanitizer: data race src/ht.c:98 in count_add
+==================
+==================
+WARNING: ThreadSanitizer: data race (pid=141271)
+  Write of size 8 at 0x7240000000c0 by thread T5 (mutexes: write M0):
+    #0 count_add src/ht.c:98 (htstress-tsan-bug-size+0x6472) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #1 ht_erase src/ht.c:233 (htstress-tsan-bug-size+0x6472)
+    #2 overlap_thread src/htstress.c:241 (htstress-tsan-bug-size+0x4a4b) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #3 <null> <null> (libtsan.so.2+0x557e9) (BuildId: fad1b3f53c846e11570baa72e153cca909e3f7d2)
+
+  Previous write of size 8 at 0x7240000000c0 by thread T4 (mutexes: write M1):
+    #0 count_add src/ht.c:98 (htstress-tsan-bug-size+0x60bd) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #1 ht_insert src/ht.c:219 (htstress-tsan-bug-size+0x60bd)
+    #2 overlap_thread src/htstress.c:234 (htstress-tsan-bug-size+0x4936) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #3 <null> <null> (libtsan.so.2+0x557e9) (BuildId: fad1b3f53c846e11570baa72e153cca909e3f7d2)
+
+  Location is heap block of size 256 at 0x724000000000 allocated by main thread:
+    #0 aligned_alloc <null> (libtsan.so.2+0x5b989) (BuildId: fad1b3f53c846e11570baa72e153cca909e3f7d2)
+    #1 ht_create src/ht.c:124 (htstress-tsan-bug-size+0x5924) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #2 test_overlap src/htstress.c:267 (htstress-tsan-bug-size+0x40f8) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #3 main src/htstress.c:397 (htstress-tsan-bug-size+0x561e) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+
+  Mutex M0 (0x726000000180) created at:
+    #0 pthread_mutex_init <null> (libtsan.so.2+0x6003f) (BuildId: fad1b3f53c846e11570baa72e153cca909e3f7d2)
+    #1 ht_create src/ht.c:146 (htstress-tsan-bug-size+0x5b45) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #2 test_overlap src/htstress.c:267 (htstress-tsan-bug-size+0x40f8) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #3 main src/htstress.c:397 (htstress-tsan-bug-size+0x561e) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+
+  Mutex M1 (0x726000000040) created at:
+    #0 pthread_mutex_init <null> (libtsan.so.2+0x6003f) (BuildId: fad1b3f53c846e11570baa72e153cca909e3f7d2)
+    #1 ht_create src/ht.c:146 (htstress-tsan-bug-size+0x5b45) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #2 test_overlap src/htstress.c:267 (htstress-tsan-bug-size+0x40f8) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #3 main src/htstress.c:397 (htstress-tsan-bug-size+0x561e) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+
+  Thread T5 (tid=141277, running) created by main thread at:
+    #0 pthread_create <null> (libtsan.so.2+0x616c9) (BuildId: fad1b3f53c846e11570baa72e153cca909e3f7d2)
+    #1 test_overlap src/htstress.c:280 (htstress-tsan-bug-size+0x4325) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #2 main src/htstress.c:397 (htstress-tsan-bug-size+0x561e) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+
+  Thread T4 (tid=141276, running) created by main thread at:
+    #0 pthread_create <null> (libtsan.so.2+0x616c9) (BuildId: fad1b3f53c846e11570baa72e153cca909e3f7d2)
+    #1 test_overlap src/htstress.c:280 (htstress-tsan-bug-size+0x4325) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #2 main src/htstress.c:397 (htstress-tsan-bug-size+0x561e) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+
+SUMMARY: ThreadSanitizer: data race src/ht.c:98 in count_add
+==================
+==================
+WARNING: ThreadSanitizer: data race (pid=141271)
+  Read of size 8 at 0x7240000000c0 by thread T1:
+    #0 ht_size src/ht.c:245 (htstress-tsan-bug-size+0x6563) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #1 size_reader src/htstress.c:259 (htstress-tsan-bug-size+0x3c87) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #2 <null> <null> (libtsan.so.2+0x557e9) (BuildId: fad1b3f53c846e11570baa72e153cca909e3f7d2)
+
+  Previous write of size 8 at 0x7240000000c0 by thread T2 (mutexes: write M0):
+    #0 count_add src/ht.c:98 (htstress-tsan-bug-size+0x6472) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #1 ht_erase src/ht.c:233 (htstress-tsan-bug-size+0x6472)
+    #2 overlap_thread src/htstress.c:241 (htstress-tsan-bug-size+0x4a4b) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #3 <null> <null> (libtsan.so.2+0x557e9) (BuildId: fad1b3f53c846e11570baa72e153cca909e3f7d2)
+
+  Location is heap block of size 256 at 0x724000000000 allocated by main thread:
+    #0 aligned_alloc <null> (libtsan.so.2+0x5b989) (BuildId: fad1b3f53c846e11570baa72e153cca909e3f7d2)
+    #1 ht_create src/ht.c:124 (htstress-tsan-bug-size+0x5924) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #2 test_overlap src/htstress.c:267 (htstress-tsan-bug-size+0x40f8) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #3 main src/htstress.c:397 (htstress-tsan-bug-size+0x561e) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+
+  Mutex M0 (0x7260000002c0) created at:
+    #0 pthread_mutex_init <null> (libtsan.so.2+0x6003f) (BuildId: fad1b3f53c846e11570baa72e153cca909e3f7d2)
+    #1 ht_create src/ht.c:146 (htstress-tsan-bug-size+0x5b45) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #2 test_overlap src/htstress.c:267 (htstress-tsan-bug-size+0x40f8) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #3 main src/htstress.c:397 (htstress-tsan-bug-size+0x561e) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+
+  Thread T1 (tid=141273, running) created by main thread at:
+    #0 pthread_create <null> (libtsan.so.2+0x616c9) (BuildId: fad1b3f53c846e11570baa72e153cca909e3f7d2)
+    #1 test_overlap src/htstress.c:274 (htstress-tsan-bug-size+0x419f) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #2 main src/htstress.c:397 (htstress-tsan-bug-size+0x561e) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+
+  Thread T2 (tid=141274, running) created by main thread at:
+    #0 pthread_create <null> (libtsan.so.2+0x616c9) (BuildId: fad1b3f53c846e11570baa72e153cca909e3f7d2)
+    #1 test_overlap src/htstress.c:280 (htstress-tsan-bug-size+0x4325) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #2 main src/htstress.c:397 (htstress-tsan-bug-size+0x561e) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+
+SUMMARY: ThreadSanitizer: data race src/ht.c:245 in ht_size
+==================
+==================
+WARNING: ThreadSanitizer: data race (pid=141271)
+  Read of size 8 at 0x7240000000c0 by thread T4 (mutexes: write M0):
+    #0 count_add src/ht.c:98 (htstress-tsan-bug-size+0x645a) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #1 ht_erase src/ht.c:233 (htstress-tsan-bug-size+0x645a)
+    #2 overlap_thread src/htstress.c:241 (htstress-tsan-bug-size+0x4a4b) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #3 <null> <null> (libtsan.so.2+0x557e9) (BuildId: fad1b3f53c846e11570baa72e153cca909e3f7d2)
+
+  Previous write of size 8 at 0x7240000000c0 by thread T5 (mutexes: write M1):
+    #0 count_add src/ht.c:98 (htstress-tsan-bug-size+0x6472) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #1 ht_erase src/ht.c:233 (htstress-tsan-bug-size+0x6472)
+    #2 overlap_thread src/htstress.c:241 (htstress-tsan-bug-size+0x4a4b) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #3 <null> <null> (libtsan.so.2+0x557e9) (BuildId: fad1b3f53c846e11570baa72e153cca909e3f7d2)
+
+  Location is heap block of size 256 at 0x724000000000 allocated by main thread:
+    #0 aligned_alloc <null> (libtsan.so.2+0x5b989) (BuildId: fad1b3f53c846e11570baa72e153cca909e3f7d2)
+    #1 ht_create src/ht.c:124 (htstress-tsan-bug-size+0x5924) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #2 test_overlap src/htstress.c:267 (htstress-tsan-bug-size+0x40f8) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #3 main src/htstress.c:397 (htstress-tsan-bug-size+0x561e) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+
+  Mutex M0 (0x726000000040) created at:
+    #0 pthread_mutex_init <null> (libtsan.so.2+0x6003f) (BuildId: fad1b3f53c846e11570baa72e153cca909e3f7d2)
+    #1 ht_create src/ht.c:146 (htstress-tsan-bug-size+0x5b45) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #2 test_overlap src/htstress.c:267 (htstress-tsan-bug-size+0x40f8) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #3 main src/htstress.c:397 (htstress-tsan-bug-size+0x561e) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+
+  Mutex M1 (0x726000000200) created at:
+    #0 pthread_mutex_init <null> (libtsan.so.2+0x6003f) (BuildId: fad1b3f53c846e11570baa72e153cca909e3f7d2)
+    #1 ht_create src/ht.c:146 (htstress-tsan-bug-size+0x5b45) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #2 test_overlap src/htstress.c:267 (htstress-tsan-bug-size+0x40f8) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #3 main src/htstress.c:397 (htstress-tsan-bug-size+0x561e) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+
+  Thread T4 (tid=141276, running) created by main thread at:
+    #0 pthread_create <null> (libtsan.so.2+0x616c9) (BuildId: fad1b3f53c846e11570baa72e153cca909e3f7d2)
+    #1 test_overlap src/htstress.c:280 (htstress-tsan-bug-size+0x4325) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #2 main src/htstress.c:397 (htstress-tsan-bug-size+0x561e) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+
+  Thread T5 (tid=141277, running) created by main thread at:
+    #0 pthread_create <null> (libtsan.so.2+0x616c9) (BuildId: fad1b3f53c846e11570baa72e153cca909e3f7d2)
+    #1 test_overlap src/htstress.c:280 (htstress-tsan-bug-size+0x4325) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #2 main src/htstress.c:397 (htstress-tsan-bug-size+0x561e) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+
+SUMMARY: ThreadSanitizer: data race src/ht.c:98 in count_add
+==================
+==================
+WARNING: ThreadSanitizer: data race (pid=141271)
+  Read of size 8 at 0x7240000000c0 by thread T4 (mutexes: write M0):
+    #0 count_add src/ht.c:98 (htstress-tsan-bug-size+0x645a) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #1 ht_erase src/ht.c:233 (htstress-tsan-bug-size+0x645a)
+    #2 overlap_thread src/htstress.c:241 (htstress-tsan-bug-size+0x4a4b) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #3 <null> <null> (libtsan.so.2+0x557e9) (BuildId: fad1b3f53c846e11570baa72e153cca909e3f7d2)
+
+  Previous write of size 8 at 0x7240000000c0 by thread T3 (mutexes: write M1):
+    #0 count_add src/ht.c:98 (htstress-tsan-bug-size+0x60bd) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #1 ht_insert src/ht.c:219 (htstress-tsan-bug-size+0x60bd)
+    #2 overlap_thread src/htstress.c:234 (htstress-tsan-bug-size+0x4936) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #3 <null> <null> (libtsan.so.2+0x557e9) (BuildId: fad1b3f53c846e11570baa72e153cca909e3f7d2)
+
+  Location is heap block of size 256 at 0x724000000000 allocated by main thread:
+    #0 aligned_alloc <null> (libtsan.so.2+0x5b989) (BuildId: fad1b3f53c846e11570baa72e153cca909e3f7d2)
+    #1 ht_create src/ht.c:124 (htstress-tsan-bug-size+0x5924) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #2 test_overlap src/htstress.c:267 (htstress-tsan-bug-size+0x40f8) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #3 main src/htstress.c:397 (htstress-tsan-bug-size+0x561e) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+
+  Mutex M0 (0x726000000340) created at:
+    #0 pthread_mutex_init <null> (libtsan.so.2+0x6003f) (BuildId: fad1b3f53c846e11570baa72e153cca909e3f7d2)
+    #1 ht_create src/ht.c:146 (htstress-tsan-bug-size+0x5b45) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #2 test_overlap src/htstress.c:267 (htstress-tsan-bug-size+0x40f8) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #3 main src/htstress.c:397 (htstress-tsan-bug-size+0x561e) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+
+  Mutex M1 (0x7260000000c0) created at:
+    #0 pthread_mutex_init <null> (libtsan.so.2+0x6003f) (BuildId: fad1b3f53c846e11570baa72e153cca909e3f7d2)
+    #1 ht_create src/ht.c:146 (htstress-tsan-bug-size+0x5b45) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #2 test_overlap src/htstress.c:267 (htstress-tsan-bug-size+0x40f8) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #3 main src/htstress.c:397 (htstress-tsan-bug-size+0x561e) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+
+  Thread T4 (tid=141276, running) created by main thread at:
+    #0 pthread_create <null> (libtsan.so.2+0x616c9) (BuildId: fad1b3f53c846e11570baa72e153cca909e3f7d2)
+    #1 test_overlap src/htstress.c:280 (htstress-tsan-bug-size+0x4325) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #2 main src/htstress.c:397 (htstress-tsan-bug-size+0x561e) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+
+  Thread T3 (tid=141275, running) created by main thread at:
+    #0 pthread_create <null> (libtsan.so.2+0x616c9) (BuildId: fad1b3f53c846e11570baa72e153cca909e3f7d2)
+    #1 test_overlap src/htstress.c:280 (htstress-tsan-bug-size+0x4325) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+    #2 main src/htstress.c:397 (htstress-tsan-bug-size+0x561e) (BuildId: 505f209211beda92abfec2f38fc7852646931e81)
+
+SUMMARY: ThreadSanitizer: data race src/ht.c:98 in count_add
+==================
+FAIL overlap  strategy=striped S=16    pad=64  alloc=pool   epoch 11/200: I3: ht_size()=29 but 30 nodes
+ThreadSanitizer: reported 7 warnings

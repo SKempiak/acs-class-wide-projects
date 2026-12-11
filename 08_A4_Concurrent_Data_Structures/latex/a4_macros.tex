@@ -1,0 +1,145 @@
+%% Project-A4-only helpers: pull numbers straight from the processed CSVs in data/, so
+%% tables and quoted values update when the experiments are re-run and synced
+%% (00_common/code/scripts/sync_data.sh). Every helper degrades to \tbd (orange ??) when
+%% its CSV or row is missing, so the report always compiles. (Column names are the
+%% fixed schema written by 08_A4_Concurrent_Data_Structures/code/scripts/process.py.)
+
+% \cdsnum[prec]{value}: fixed-point with thin-space thousands separators; empty/NA -> \tbd
+\newcommand{\cdsnum}[2][0]{%
+  \edef\cdsV{#2}\def\cdsNA{NA}%
+  \ifx\cdsV\empty\tbd\else\ifx\cdsV\cdsNA\tbd\else
+    \pgfmathprintnumber[fixed,fixed zerofill,precision=#1,1000 sep={\,}]{\cdsV}\fi\fi}
+
+% \csvget\macro{file}{k1=v1,k2=v2,...}{column}: raw value from the first row of
+% data/<file>.csv whose key columns all match; \macro is empty when the file or row
+% is missing.  \csvq[prec]{file}{k=v,...}{column} typesets it (or \tbd).
+\makeatletter
+\def\cds@split#1=#2\@nil{\edef\cdsKk{#1}\edef\cdsKv{#2}}
+\newcommand{\csvget}[4]{%
+  \def#1{}%
+  \IfFileExists{data/#2.csv}{%
+    \pgfplotstableread[col sep=comma]{data/#2.csv}\cdsKV
+    \pgfplotstablegetrowsof{\cdsKV}\pgfmathtruncatemacro\cdsNr{\pgfplotsretval-1}%
+    \def\cdsFound{}%
+    \pgfplotsforeachungrouped \cdsI in {0,...,\cdsNr}{%
+      \ifx\cdsFound\empty
+        \def\cdsMatch{1}%
+        \@for\cdsPair:=#3\do{%
+          \expandafter\cds@split\cdsPair\@nil
+          \pgfplotstablegetelem{\cdsI}{\cdsKk}\of\cdsKV\let\cdsCa\pgfplotsretval
+          \ifx\cdsCa\cdsKv\else\def\cdsMatch{0}\fi}%
+        \if1\cdsMatch\edef\cdsFound{\cdsI}\fi
+      \fi}%
+    \ifx\cdsFound\empty\else
+      \pgfplotstablegetelem{\cdsFound}{#4}\of\cdsKV\let#1\pgfplotsretval
+    \fi}{}}
+\makeatother
+\newcommand{\csvq}[4][0]{\csvget\cdsQ{#2}{#3}{#4}\cdsnum[#1]{\cdsQ}}
+% \csviqr[prec]{file}{k=v,...}{metric}: "median [q25, q75]" from <metric>_median/_q25/_q75
+\newcommand{\csviqr}[4][0]{\csvq[#1]{#2}{#3}{#4_median}\,{\scriptsize[\csvq[#1]{#2}{#3}{#4_q25},\,\csvq[#1]{#2}{#3}{#4_q75}]}}
+
+% \csvval[prec]{file}{column}: row 0 of a one-row summary file (e.g. sustained_summary)
+\newcommand{\csvval}[3][0]{%
+  \IfFileExists{data/#2.csv}{%
+    \pgfplotstableread[col sep=comma]{data/#2.csv}\cdsKV
+    \pgfplotstablegetelem{0}{#3}\of\cdsKV\cdsnum[#1]{\pgfplotsretval}}{\tbd}}
+
+% \cdsratio[prec]{\a}{\b}: a/b (both raw values, e.g. from \csvget); \tbd if either is empty
+\newcommand{\cdsratio}[3][1]{%
+  \ifx#2\empty\tbd\else\ifx#3\empty\tbd\else
+    \begingroup\pgfkeys{/pgf/fpu=true,/pgf/fpu/output format=fixed}%
+    \pgfmathparse{#2/#3}\pgfmathprintnumber[fixed,precision=#1]{\pgfmathresult}\endgroup
+  \fi\fi}
+
+% ---- data-driven tables: \cdsload{file}, then \pgfplotsforeachungrouped \cdsR in {0,...,\cdsLast}
+\newcommand{\cdsload}[1]{%
+  \pgfplotstableread[col sep=comma]{data/#1.csv}\cdsT
+  \pgfplotstablegetrowsof{\cdsT}\pgfmathtruncatemacro\cdsLast{\pgfplotsretval-1}}
+%   \cdsget[prec]{column}\macro   formatted number of row \cdsR into \macro
+%   \cdsstr{column}\macro         raw string of row \cdsR into \macro
+%   \cdsiqr[prec]{metric}\macro   "median [q25, q75]" of row \cdsR into \macro
+\newcommand{\cdsget}[3][0]{%
+  \pgfplotstablegetelem{\cdsR}{#2}\of\cdsT
+  \pgfmathprintnumberto[fixed,fixed zerofill,precision=#1,1000 sep={\,}]{\pgfplotsretval}{#3}}
+% row filters for the data-driven tables
+\def\cdsKeepEight{8}\def\cdsKeepCorrect{correct}\def\cdsKeepMixed{mixed}\def\cdsKeepStriped{striped}
+\newcommand{\cdsstr}[2]{\pgfplotstablegetelem{\cdsR}{#1}\of\cdsT\let#2\pgfplotsretval}
+\newcommand{\cdsiqr}[3][0]{%
+  \cdsget[#1]{#2_median}\cdsIa\cdsget[#1]{#2_q25}\cdsIb\cdsget[#1]{#2_q75}\cdsIc
+  \edef#3{\expandonce\cdsIa\noexpand\,{\noexpand\scriptsize[\expandonce\cdsIb,\noexpand\,\expandonce\cdsIc]}}}
+% ---- A4 helpers
+% \cdsratioq[prec]{file}{keys-a}{col-a}{file}{keys-b}{col-b}: ratio of two CSV values
+\newcommand{\cdsratioq}[7][1]{\csvget\cdsRa{#2}{#3}{#4}\csvget\cdsRb{#5}{#6}{#7}\cdsratio[#1]{\cdsRa}{\cdsRb}}
+% \cdspct[prec]{\a}{\b}: 100*(a/b - 1), signed percentage change of a relative to b
+\newcommand{\cdspct}[3][0]{%
+  \ifx#2\empty\tbd\else\ifx#3\empty\tbd\else
+    \begingroup\pgfkeys{/pgf/fpu=true,/pgf/fpu/output format=fixed}%
+    \pgfmathparse{100*(#2/#3-1)}\pgfmathprintnumber[fixed,precision=#1,showpos]{\pgfmathresult}\endgroup
+  \fi\fi}
+\newcommand{\cdspctq}[7][0]{\csvget\cdsPa{#2}{#3}{#4}\csvget\cdsPb{#5}{#6}{#7}\cdspct[#1]{\cdsPa}{\cdsPb}}
+% \cdslossq[prec]{file}{keys-a}{col-a}{file}{keys-b}{col-b}: 100*(1 - a/b), unsigned loss of a relative to b
+\newcommand{\cdslossq}[7][0]{\csvget\cdsPa{#2}{#3}{#4}\csvget\cdsPb{#5}{#6}{#7}%
+  \ifx\cdsPa\empty\tbd\else\ifx\cdsPb\empty\tbd\else
+    \begingroup\pgfkeys{/pgf/fpu=true,/pgf/fpu/output format=fixed}%
+    \pgfmathparse{100*(1-\cdsPa/\cdsPb)}\pgfmathprintnumber[fixed,precision=#1]{\pgfmathresult}\endgroup
+  \fi\fi}
+% \cdsscale[prec]{factor}{file}{keys}{col}: CSV value times a constant (e.g. 100 for a percentage)
+\newcommand{\cdsscale}[5][0]{\csvget\cdsSv{#3}{#4}{#5}%
+  \ifx\cdsSv\empty\tbd\else\begingroup\pgfkeys{/pgf/fpu=true,/pgf/fpu/output format=fixed}%
+    \pgfmathparse{#2*\cdsSv}\pgfmathprintnumber[fixed,precision=#1]{\pgfmathresult}\endgroup\fi}
+% short names
+\newcommand{\Tn}[1]{$T{=}#1$}
+\newcommand{\nten}[1]{$10^{#1}$}
+% falseshare placements / skipped layout in the per-row table
+\def\cdsPadSkip{pad128}
+\newcommand{\cdsplace}[1]{\csname cdsplace@#1\endcsname}
+\expandafter\def\csname cdsplace@cores2\endcsname{2 cores}
+\expandafter\def\csname cdsplace@cores4\endcsname{4 cores}
+\expandafter\def\csname cdsplace@cores8\endcsname{8 cores}
+\expandafter\def\csname cdsplace@smt2\endcsname{SMT pair}
+% ---- plot helpers for scaling figures
+\pgfplotsset{
+  cds coarse/.style={color=BrickRed, mark=square*, mark size=1.6pt, thick},
+  cds striped/.style={color=NavyBlue, mark=*, mark size=1.6pt, thick},
+  cds rwlock/.style={color=ForestGreen, mark=triangle*, mark size=2pt, thick, densely dashed},
+  cds thread axis/.style={xmode=log, log basis x=2, xtick={1,2,4,8,16}, xticklabels={1,2,4,8,16$^{\ast}$},
+    xmin=0.8, xmax=20, x tick label style={font=\scriptsize}},
+}
+% vertical marker between the physical-core points and the SMT point
+\newcommand{\cdssmtline}{\draw[densely dotted, black!45] ({axis cs:11.3,1}|-{rel axis cs:0,0}) -- ({axis cs:11.3,1}|-{rel axis cs:0,1});}
+% \cdsscalplot{workload}{n}{y column stem}: three strategies with IQR bars from scaling.csv
+\newcommand{\cdsscalplot}[3]{%
+  \foreach \cdsS in {coarse,striped,rwlock}{%
+    \edef\cdsCmd{\noexpand\addplot+[cds \cdsS, iqr bars, error bar style={solid,thin}]
+      table[x=threads, y=#3_median, iqr of=#3, only if={workload}{#1}, only if={n}{#2},
+            only if={strategy}{\cdsS}] {data/scaling.csv};}\cdsCmd}}
+% p50 companion lines for the latency figure (thin, no marks, no legend entry)
+\newcommand{\cdslatp}[2]{%
+  \foreach \cdsS/\cdsC in {coarse/BrickRed,striped/NavyBlue,rwlock/ForestGreen}{%
+    \edef\cdsCmd{\noexpand\addplot[\cdsC, thin, no marks, forget plot]
+      table[x=threads, y=p50_ns_median, only if={workload}{#1}, only if={n}{#2},
+            only if={strategy}{\cdsS}] {data/scaling.csv};}\cdsCmd}}
+\newcommand{\cdsnlabel}[1]{\ifnum#1=10000 $10^4$\else\ifnum#1=100000 $10^5$\else\ifnum#1=1000000 $10^6$\else #1\fi\fi\fi}
+% Amdahl panel: measured speedups of the three strategies, ideal line, fitted curves (striped, rwlock)
+\newcommand{\cdsamdpanel}[2]{%
+  \cdsscalplotS{#1}{#2}%
+  \addplot[black!50, densely dotted, domain=1:16, samples=2] {x};
+  \csvget\cdsFs{amdahl}{workload=#1,strategy=striped,n=#2}{f_fit}%
+  \csvget\cdsFr{amdahl}{workload=#1,strategy=rwlock,n=#2}{f_fit}%
+  \ifx\cdsFs\empty\else\addplot[NavyBlue, thin, dashed, domain=1:16, samples=40, forget plot] {1/(\cdsFs + (1-\cdsFs)/x)};\fi
+  \ifx\cdsFr\empty\else\addplot[ForestGreen, thin, dashed, domain=1:16, samples=40, forget plot] {1/(\cdsFr + (1-\cdsFr)/x)};\fi
+  \cdssmtline}
+% speedup curves with quartile bars
+\newcommand{\cdsscalplotS}[2]{%
+  \foreach \cdsS in {coarse,striped,rwlock}{%
+    \edef\cdsCmd{\noexpand\addplot+[cds \cdsS, error bars/.cd, y dir=both, y explicit, error bar style={solid,thin}]
+      table[x=threads, y=speedup_self, y error plus expr={\noexpand\thisrow{speedup_self_q75}-\noexpand\thisrow{speedup_self}},
+            y error minus expr={\noexpand\thisrow{speedup_self}-\noexpand\thisrow{speedup_self_q25}},
+            only if={workload}{#1}, only if={n}{#2}, only if={strategy}{\cdsS}] {data/scaling.csv};}\cdsCmd}}
+% Local fix: 00_common's \acsmissing prints "00_common/..." with a raw underscore, which aborts the
+% build whenever a CSV is missing. Same behaviour (warning in final mode, placeholder box), path detokenized.
+\renewcommand{\acsmissing}[1]{%
+  \ifacsdraft\else\PackageWarning{acs}{Missing data file #1}\fi
+  \fbox{\parbox[c][0.22\textheight][c]{0.9\linewidth}{\centering\small\color{black!55}%
+    Data pending: \texttt{\detokenize{#1}}\\[3pt]
+    run the experiment in the project's \texttt{code/}, then \texttt{\detokenize{00_common/code/scripts/sync_data.sh}}}}}

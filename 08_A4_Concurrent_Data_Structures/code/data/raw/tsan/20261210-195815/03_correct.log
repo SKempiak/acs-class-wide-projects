@@ -1,0 +1,4 @@
+PASS seq      strategy=striped S=1024  pad=64  alloc=pool    ops=20000 final_size=1993
+PASS disjoint strategy=striped S=1024  pad=64  alloc=pool    T=4 ops/thread=20000 final_size=4095
+PASS overlap  strategy=striped S=1024  pad=64  alloc=pool    T=4 keys=64 ops/thread=20000 epochs=200 successful_writes=26705 size_reads=19907
+PASS insrace  strategy=striped S=1024  pad=64  alloc=pool    T=4 keys=1024 rounds=50

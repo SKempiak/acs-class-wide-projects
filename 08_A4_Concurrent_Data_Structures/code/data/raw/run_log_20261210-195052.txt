@@ -1,0 +1,109 @@
+=== falseshare: waiting for lock 19:50:52
+=== falseshare: lock acquired 19:51:22
+[falseshare] -> /data/excalidev/repos/ACS-trackA/08_A4_Concurrent_Data_Structures/code/data/raw/falseshare/20261210-195122
+[falseshare] rep 1/5 (24 configs)
+[falseshare] rep 2/5 (24 configs)
+[falseshare] rep 3/5 (24 configs)
+[falseshare] rep 4/5 (24 configs)
+[falseshare] rep 5/5 (24 configs)
+[process] falseshare
+  wrote /data/excalidev/repos/ACS-trackA/08_A4_Concurrent_Data_Structures/code/data/processed/falseshare.csv (24 rows)
+=== falseshare: done 19:51:36
+=== scaling_lookup: waiting for lock 19:51:36
+=== scaling_lookup: lock acquired 19:53:17
+[scaling_lookup] -> /data/excalidev/repos/ACS-trackA/08_A4_Concurrent_Data_Structures/code/data/raw/scaling_lookup/20261210-195317
+[scaling_lookup] rep 1/5 (45 configs)
+[scaling_lookup] rep 2/5 (45 configs)
+[scaling_lookup] rep 3/5 (45 configs)
+[scaling_lookup] rep 4/5 (45 configs)
+[scaling_lookup] rep 5/5 (45 configs)
+[process] scaling
+  scaling_mixed: no raw run, skipped
+  scaling_erase: no raw run, skipped
+  scaling_insert: no raw run, skipped
+  wrote /data/excalidev/repos/ACS-trackA/08_A4_Concurrent_Data_Structures/code/data/processed/scaling.csv (45 rows)
+  wrote /data/excalidev/repos/ACS-trackA/08_A4_Concurrent_Data_Structures/code/data/processed/freq_summary.csv (6 rows)
+  wrote /data/excalidev/repos/ACS-trackA/08_A4_Concurrent_Data_Structures/code/data/processed/knobs_overhead.csv (5 rows)
+  wrote /data/excalidev/repos/ACS-trackA/08_A4_Concurrent_Data_Structures/code/data/processed/amdahl.csv (9 rows)
+=== scaling_lookup: done 19:55:13
+=== scaling_mixed: waiting for lock 19:55:13
+=== scaling_mixed: lock acquired 20:06:36
+[scaling_mixed] -> /data/excalidev/repos/ACS-trackA/08_A4_Concurrent_Data_Structures/code/data/raw/scaling_mixed/20261210-200636
+[scaling_mixed] rep 1/5 (45 configs)
+[scaling_mixed] rep 2/5 (45 configs)
+[scaling_mixed] rep 3/5 (45 configs)
+[scaling_mixed] rep 4/5 (45 configs)
+[scaling_mixed] rep 5/5 (45 configs)
+[process] scaling
+  scaling_erase: no raw run, skipped
+  scaling_insert: no raw run, skipped
+  wrote /data/excalidev/repos/ACS-trackA/08_A4_Concurrent_Data_Structures/code/data/processed/scaling.csv (90 rows)
+  wrote /data/excalidev/repos/ACS-trackA/08_A4_Concurrent_Data_Structures/code/data/processed/latency.csv (18 rows)
+  wrote /data/excalidev/repos/ACS-trackA/08_A4_Concurrent_Data_Structures/code/data/processed/freq_summary.csv (6 rows)
+  wrote /data/excalidev/repos/ACS-trackA/08_A4_Concurrent_Data_Structures/code/data/processed/knobs_overhead.csv (5 rows)
+  wrote /data/excalidev/repos/ACS-trackA/08_A4_Concurrent_Data_Structures/code/data/processed/amdahl.csv (18 rows)
+=== scaling_mixed: done 20:08:34
+=== scaling_erase: waiting for lock 20:08:34
+=== scaling_erase: lock acquired 20:19:51
+[scaling_erase] -> /data/excalidev/repos/ACS-trackA/08_A4_Concurrent_Data_Structures/code/data/raw/scaling_erase/20261210-201951
+[scaling_erase] rep 1/5 (45 configs)
+[scaling_erase] rep 2/5 (45 configs)
+[scaling_erase] rep 3/5 (45 configs)
+[scaling_erase] rep 4/5 (45 configs)
+[scaling_erase] rep 5/5 (45 configs)
+[process] scaling
+  scaling_insert: no raw run, skipped
+  wrote /data/excalidev/repos/ACS-trackA/08_A4_Concurrent_Data_Structures/code/data/processed/scaling.csv (135 rows)
+  wrote /data/excalidev/repos/ACS-trackA/08_A4_Concurrent_Data_Structures/code/data/processed/latency.csv (27 rows)
+  wrote /data/excalidev/repos/ACS-trackA/08_A4_Concurrent_Data_Structures/code/data/processed/freq_summary.csv (6 rows)
+  wrote /data/excalidev/repos/ACS-trackA/08_A4_Concurrent_Data_Structures/code/data/processed/knobs_overhead.csv (5 rows)
+  wrote /data/excalidev/repos/ACS-trackA/08_A4_Concurrent_Data_Structures/code/data/processed/amdahl.csv (27 rows)
+=== scaling_erase: done 20:21:48
+=== scaling_insert: waiting for lock 20:21:48
+=== scaling_insert: lock acquired 20:34:28
+[scaling_insert] -> /data/excalidev/repos/ACS-trackA/08_A4_Concurrent_Data_Structures/code/data/raw/scaling_insert/20261210-203428
+[scaling_insert] rep 1/5 (45 configs)
+[scaling_insert] rep 2/5 (45 configs)
+[scaling_insert] rep 3/5 (45 configs)
+[scaling_insert] rep 4/5 (45 configs)
+[scaling_insert] rep 5/5 (45 configs)
+[process] scaling
+  wrote /data/excalidev/repos/ACS-trackA/08_A4_Concurrent_Data_Structures/code/data/processed/scaling.csv (180 rows)
+  wrote /data/excalidev/repos/ACS-trackA/08_A4_Concurrent_Data_Structures/code/data/processed/latency.csv (36 rows)
+  wrote /data/excalidev/repos/ACS-trackA/08_A4_Concurrent_Data_Structures/code/data/processed/freq_summary.csv (6 rows)
+  wrote /data/excalidev/repos/ACS-trackA/08_A4_Concurrent_Data_Structures/code/data/processed/knobs_overhead.csv (5 rows)
+  wrote /data/excalidev/repos/ACS-trackA/08_A4_Concurrent_Data_Structures/code/data/processed/amdahl.csv (36 rows)
+=== scaling_insert: done 20:37:41
+=== stripes: waiting for lock 20:37:41
+=== stripes: lock acquired 20:40:57
+[stripes] -> /data/excalidev/repos/ACS-trackA/08_A4_Concurrent_Data_Structures/code/data/raw/stripes/20261210-204057
+[stripes] rep 1/5 (42 configs)
+[stripes] rep 2/5 (42 configs)
+[stripes] rep 3/5 (42 configs)
+[stripes] rep 4/5 (42 configs)
+[stripes] rep 5/5 (42 configs)
+[process] stripes
+  wrote /data/excalidev/repos/ACS-trackA/08_A4_Concurrent_Data_Structures/code/data/processed/stripes.csv (42 rows)
+=== stripes: done 20:42:40
+=== skew: waiting for lock 20:42:40
+=== skew: lock acquired 20:54:53
+[skew] -> /data/excalidev/repos/ACS-trackA/08_A4_Concurrent_Data_Structures/code/data/raw/skew/20261210-205453
+[skew] rep 1/5 (36 configs)
+[skew] rep 2/5 (36 configs)
+[skew] rep 3/5 (36 configs)
+[skew] rep 4/5 (36 configs)
+[skew] rep 5/5 (36 configs)
+[process] skew
+  wrote /data/excalidev/repos/ACS-trackA/08_A4_Concurrent_Data_Structures/code/data/processed/skew.csv (36 rows)
+=== skew: done 20:57:25
+=== knobs: waiting for lock 20:57:25
+=== knobs: lock acquired 21:02:38
+[knobs] -> /data/excalidev/repos/ACS-trackA/08_A4_Concurrent_Data_Structures/code/data/raw/knobs/20261210-210238
+[knobs] rep 1/5 (26 configs)
+[knobs] rep 2/5 (26 configs)
+[knobs] rep 3/5 (26 configs)
+[knobs] rep 4/5 (26 configs)
+[knobs] rep 5/5 (26 configs)
+[process] knobs
+  wrote /data/excalidev/repos/ACS-trackA/08_A4_Concurrent_Data_Structures/code/data/processed/knobs.csv (26 rows)
+=== knobs: done 21:03:53

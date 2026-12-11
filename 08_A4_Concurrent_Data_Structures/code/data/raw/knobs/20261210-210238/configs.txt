@@ -1,0 +1,26 @@
+--workload mixed --strategy striped --stripes 1024 --pad 64 --n 100000 --threads 1 --cpus 1 --size-mode stripe --alloc pool   --lat-every 64
+--workload mixed --strategy striped --stripes 1024 --pad 64 --n 100000 --threads 1 --cpus 1 --size-mode global --alloc pool   --lat-every 64
+--workload mixed --strategy striped --stripes 1024 --pad 64 --n 100000 --threads 1 --cpus 1 --size-mode stripe --alloc malloc --lat-every 64
+--workload mixed --strategy striped --stripes 1024 --pad 64 --n 100000 --threads 1 --cpus 1 --size-mode stripe --alloc pool   --lat-every 0
+--workload mixed --strategy striped --stripes 1024 --pad 64 --n 100000 --threads 8 --cpus 1-8 --size-mode stripe --alloc pool   --lat-every 64
+--workload mixed --strategy striped --stripes 1024 --pad 64 --n 100000 --threads 8 --cpus 1-8 --size-mode global --alloc pool   --lat-every 64
+--workload mixed --strategy striped --stripes 1024 --pad 64 --n 100000 --threads 8 --cpus 1-8 --size-mode stripe --alloc malloc --lat-every 64
+--workload mixed --strategy striped --stripes 1024 --pad 64 --n 100000 --threads 8 --cpus 1-8 --size-mode stripe --alloc pool   --lat-every 0
+--workload erase --strategy striped --stripes 1024 --pad 64 --n 100000 --threads 1 --cpus 1 --size-mode stripe --alloc pool   --lat-every 64
+--workload erase --strategy striped --stripes 1024 --pad 64 --n 100000 --threads 1 --cpus 1 --size-mode global --alloc pool   --lat-every 64
+--workload erase --strategy striped --stripes 1024 --pad 64 --n 100000 --threads 1 --cpus 1 --size-mode stripe --alloc malloc --lat-every 64
+--workload erase --strategy striped --stripes 1024 --pad 64 --n 100000 --threads 1 --cpus 1 --size-mode stripe --alloc pool   --lat-every 0
+--workload erase --strategy striped --stripes 1024 --pad 64 --n 100000 --threads 8 --cpus 1-8 --size-mode stripe --alloc pool   --lat-every 64
+--workload erase --strategy striped --stripes 1024 --pad 64 --n 100000 --threads 8 --cpus 1-8 --size-mode global --alloc pool   --lat-every 64
+--workload erase --strategy striped --stripes 1024 --pad 64 --n 100000 --threads 8 --cpus 1-8 --size-mode stripe --alloc malloc --lat-every 64
+--workload erase --strategy striped --stripes 1024 --pad 64 --n 100000 --threads 8 --cpus 1-8 --size-mode stripe --alloc pool   --lat-every 0
+--workload insert --strategy striped --stripes 1024 --pad 64 --n 100000 --threads 1 --cpus 1 --size-mode stripe --alloc pool   --lat-every 64
+--workload insert --strategy striped --stripes 1024 --pad 64 --n 100000 --threads 1 --cpus 1 --size-mode global --alloc pool   --lat-every 64
+--workload insert --strategy striped --stripes 1024 --pad 64 --n 100000 --threads 1 --cpus 1 --size-mode stripe --alloc malloc --lat-every 64
+--workload insert --strategy striped --stripes 1024 --pad 64 --n 100000 --threads 1 --cpus 1 --size-mode stripe --alloc pool   --lat-every 0
+--workload insert --strategy striped --stripes 1024 --pad 64 --n 100000 --threads 8 --cpus 1-8 --size-mode stripe --alloc pool   --lat-every 64
+--workload insert --strategy striped --stripes 1024 --pad 64 --n 100000 --threads 8 --cpus 1-8 --size-mode global --alloc pool   --lat-every 64
+--workload insert --strategy striped --stripes 1024 --pad 64 --n 100000 --threads 8 --cpus 1-8 --size-mode stripe --alloc malloc --lat-every 64
+--workload insert --strategy striped --stripes 1024 --pad 64 --n 100000 --threads 8 --cpus 1-8 --size-mode stripe --alloc pool   --lat-every 0
+--workload mixed --strategy coarse --pad 64 --n 100000 --threads 8 --cpus 1-8 --lat-every 0
+--workload mixed --strategy coarse --pad 64 --n 100000 --threads 8 --cpus 1-8 --lat-every 64

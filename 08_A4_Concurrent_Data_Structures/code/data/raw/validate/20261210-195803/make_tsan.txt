@@ -1,0 +1,41 @@
+cc -std=gnu11 -O2 -march=native -g -Wall -Wextra -pthread -I../../00_common/code/include -Isrc -fsanitize=thread -O1 -g src/htstress.c src/ht.c src/benchutil.c ../../00_common/code/src/common.c -o build/htstress-tsan -lm -pthread
+cc -std=gnu11 -O2 -march=native -g -Wall -Wextra -pthread -I../../00_common/code/include -Isrc -fsanitize=thread -O1 -g -DBUG_UNLOCKED_SIZE src/htstress.c src/ht.c src/benchutil.c ../../00_common/code/src/common.c -o build/htstress-tsan-bug-size -lm -pthread
+cc -std=gnu11 -O2 -march=native -g -Wall -Wextra -pthread -I../../00_common/code/include -Isrc -fsanitize=thread -O1 -g -DBUG_CHECK_THEN_ACT src/htstress.c src/ht.c src/benchutil.c ../../00_common/code/src/common.c -o build/htstress-tsan-bug-cta -lm -pthread
+cc -std=gnu11 -O2 -march=native -g -Wall -Wextra -pthread -I../../00_common/code/include -Isrc -DBUG_UNLOCKED_SIZE src/htstress.c src/ht.c src/benchutil.c ../../00_common/code/src/common.c -o build/htstress-bug-size -lm -pthread
+cc -std=gnu11 -O2 -march=native -g -Wall -Wextra -pthread -I../../00_common/code/include -Isrc -DBUG_CHECK_THEN_ACT src/htstress.c src/ht.c src/benchutil.c ../../00_common/code/src/common.c -o build/htstress-bug-cta -lm -pthread
+scripts/tsan.sh
+== 1. correct table under TSan: expect no races, all stress tests pass ==
+correct        htstress-tsan            coarse   S=1     races=0   pass=4 fail=0 expect=clean      -> as_expected
+correct        htstress-tsan            striped  S=16    races=0   pass=4 fail=0 expect=clean      -> as_expected
+correct        htstress-tsan            striped  S=1024  races=0   pass=4 fail=0 expect=clean      -> as_expected
+correct        htstress-tsan            rwlock   S=16    races=0   pass=4 fail=0 expect=clean      -> as_expected
+correct        htstress-tsan            coarse   S=1     races=0   pass=4 fail=0 expect=clean      -> as_expected
+correct        htstress-tsan            striped  S=16    races=0   pass=4 fail=0 expect=clean      -> as_expected
+correct        htstress-tsan            striped  S=1024  races=0   pass=4 fail=0 expect=clean      -> as_expected
+correct        htstress-tsan            rwlock   S=16    races=0   pass=4 fail=0 expect=clean      -> as_expected
+correct        htstress-tsan            striped  S=64    races=0   pass=4 fail=0 expect=clean      -> as_expected
+== 2. BUG_UNLOCKED_SIZE: expect TSan to report a race ==
+bug_size       htstress-tsan-bug-size   striped  S=16    races=7   pass=0 fail=1 expect=race       -> as_expected
+bug_size       htstress-tsan-bug-size   coarse   S=1     races=2   pass=1 fail=0 expect=race       -> as_expected
+   same bug without TSan (informational: do the invariants alone catch the lost updates?)
+bug_size_nosan htstress-bug-size        coarse   S=1     races=0   pass=1 fail=0 expect=any        -> as_expected
+bug_size_nosan htstress-bug-size        striped  S=16    races=0   pass=0 fail=1 expect=any        -> as_expected
+== 3. BUG_CHECK_THEN_ACT: expect TSan silent, stress invariants FAIL ==
+bug_cta        htstress-tsan-bug-cta    striped  S=16    races=0   pass=0 fail=1 expect=stressfail -> as_expected
+bug_cta        htstress-tsan-bug-cta    coarse   S=1     races=0   pass=0 fail=1 expect=stressfail -> as_expected
+bug_cta_nosan  htstress-bug-cta         striped  S=16    races=0   pass=0 fail=1 expect=stressfail -> as_expected
+   random-mix overlap test on the same bug (informational: it is expected to MISS it, see AI_NOTES.md)
+bug_cta_overlap htstress-tsan-bug-cta    striped  S=16    races=0   pass=1 fail=0 expect=any        -> as_expected
+bug_cta_overlap_nosan htstress-bug-cta         striped  S=16    races=0   pass=1 fail=0 expect=any        -> as_expected
+== 4. detection rate of BUG_CHECK_THEN_ACT without TSan (20 independent trials per row) ==
+   insrace  T=4   --rounds 50    caught 16/20 (correct build failed 0/20)
+   insrace  T=4   --rounds 500   caught 20/20 (correct build failed 0/20)
+   insrace  T=8   --rounds 50    caught 20/20 (correct build failed 0/20)
+   insrace  T=8   --rounds 500   caught 20/20 (correct build failed 0/20)
+   insrace  T=16  --rounds 50    caught 16/20 (correct build failed 0/20)
+   insrace  T=16  --rounds 500   caught 20/20 (correct build failed 0/20)
+   overlap  T=8   --ops 200000   caught  3/20 (correct build failed 0/20)
+   overlap  T=16  --ops 200000   caught  2/20 (correct build failed 0/20)
+
+tsan.sh: 18 of 18 cases as expected, 0 unexpected (logs: data/raw/tsan/20261210-195815, summary: data/processed/tsan_summary.csv)
+exit 0

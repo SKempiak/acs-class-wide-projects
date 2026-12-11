@@ -1,0 +1,38 @@
+% !TeX root = ../main.tex
+\section{Anomalies and Limitations}\label{sec:limitations}
+\rubric{Experimental rigor}{20}{Honest anomalies and limits of the measurement.}
+
+\begin{itemize}
+  \item \textbf{Frequency not fixed.} Turbo was on and the governor was \code{powersave}; neither could be
+        changed without root. Every run records its effective clock (\cref{sec:method}). Thread-count
+        comparisons include the turbo-bin change (\csvq[2]{freq_summary}{what=T1}{ghz_median}\,GHz median at
+        $T=1$ versus \csvq[2]{freq_summary}{what=T8}{ghz_median}\,GHz at $T=8$), which inflates
+        single-thread baselines and so slightly \emph{understates} speedups.
+  \item \textbf{Shared machine.} Other agents' builds and tests ran on CPUs 0/10 throughout, and their timed
+        runs alternated with ours under the lock. Interleaved repetitions spread this noise, and the IQRs show
+        its size; a few points (e.g.\ wide IQRs at $T=16$) are noisier than the rest.
+  \item \textbf{L3-miss counter with SMT.} At $T=16$ the summed \code{longest_lat_cache.miss:u} count is
+        \emph{lower in absolute terms} than at $T=8$, although 16 threads perform more operations on the same
+        $10^6$-key table. More operations cannot reduce misses on an unchanged working set, so we treat this
+        event as unreliable when both SMT siblings are active (plausibly it is not attributed per logical
+        thread) and use no $T=16$ L3-miss value in the analysis. Multiplexing is ruled out: every group ran
+        \qty{100}{\percent} of its enabled time.
+  \item \textbf{User-space counters only} (\code{perf_event_paranoid}=2). Time a contended mutex spends in the
+        kernel (\code{futex} wait/wake) is invisible to the counters, so per-operation cycles and HITM for coarse
+        locking at $T\ge2$ are lower bounds. The wall-clock throughput and latency include it.
+  \item \textbf{Short runs and few repetitions.} \qty{300}{\milli\second} windows and 5 repetitions were chosen to
+        fit the shared timing budget (about \qty{20}{\minute} of lock time in total). The IQRs are mostly a few
+        percent, but some points are bimodal: striped mixed at $n=10^6$, $T=8$ has an IQR of
+        \csviqr[0]{scaling}{workload=mixed,strategy=striped,n=1000000,threads=8}{mops}\,Mops/s even after we
+        repeated the experiment and pooled both runs (10 repetitions), so its speedup
+        (\csvq[2]{amdahl}{workload=mixed,strategy=striped,n=1000000}{s8}) should not be over-read. Its
+        repetitions ran at effective clocks between 3.75 and 4.68\,GHz while user cycles per operation
+        stayed nearly constant, and the slowest ones also lost time outside user mode; we attribute the
+        spread to the environment (frequency, interference) rather than to the table, but cannot prove it.
+  \item \textbf{One machine, one lock implementation.} Results are for glibc's default mutex and rwlock on one
+        Comet Lake socket (one ring, inclusive L3). Adaptive or queue locks, or a multi-socket machine, would
+        shift the coarse-lock numbers substantially \cite{boyd2012nonscalable}.
+  \item \textbf{No resizing and fixed $B=n$.} The insert-only workload's load factor grows from 0 to 1 within
+        each round, so it measures a lighter table than the steady workloads.
+  \item \textbf{GPU extension not done}: no CUDA toolkit on the machine.
+\end{itemize}

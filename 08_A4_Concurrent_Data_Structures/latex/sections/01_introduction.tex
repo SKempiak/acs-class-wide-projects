@@ -1,0 +1,28 @@
+% !TeX root = ../main.tex
+\section{Introduction}\label{sec:intro}
+\rubric{Report and AI-use quality}{15}{Clear plots, concise writing, organized repository, honest AI-use note
+(\cref{sec:ai-use}, \cref{app:repro,app:prompts}).}
+
+Hardware cache coherence keeps every core's view of a cache line consistent. It does not make a
+data structure correct under concurrency, and it does not make it fast. Correctness comes from
+synchronisation; speed depends on how much of that synchronisation turns into cache lines that move
+between cores. This project builds one concurrent data structure, a separately chained hash table with
+64-bit keys and \qty{16}{\byte} values, and studies both questions on a 10-core Intel Comet Lake
+desktop CPU (\cref{tab:environment}):
+\begin{enumerate}[nosep]
+  \item \textbf{Correctness.} Are insert, find, erase and size correct under concurrency for each
+        synchronisation strategy, and what can race detection and randomized stress tests catch, or
+        miss (\cref{sec:design,sec:correctness})?
+  \item \textbf{Synchronisation and scaling.} How do one global mutex (coarse), lock striping with $S$
+        padded mutexes, and striped reader-writer locks scale from 1 to 8 physical cores and onto
+        SMT siblings, for lookup-only, insert-only, erase-heavy and 70/30 mixed workloads at
+        $10^4$--$10^6$ keys (\cref{sec:scaling,sec:stripes,sec:latency})?
+  \item \textbf{Coherence.} Where do lines bounce between cores (the global lock, the stripe locks, a
+        shared size counter, a hot stripe under skew, falsely shared counters), and how much does it
+        cost? We answer from per-thread HITM, RFO and L3-miss counters
+        (\cref{sec:false-sharing,sec:counters}), and relate the result to Amdahl's Law
+        (\cref{sec:amdahl}).
+\end{enumerate}
+\Cref{sec:pitfall} gives the negative cases and a concurrency bug that both AI-written code and an
+AI-written test suite missed. \Cref{sec:ai-use} describes how the work was split between the AI agents
+and the student.

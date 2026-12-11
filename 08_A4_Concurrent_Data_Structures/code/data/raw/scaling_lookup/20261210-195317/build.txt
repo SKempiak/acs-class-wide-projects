@@ -1,0 +1,11 @@
+experiment: scaling_lookup
+timestamp:  20261210-195317
+git commit: 75bef005bd768d7fbec13871192fc6a8fb4904a4
+git dirty:  1 changed path(s) under code/
+compiler:   cc (GCC) 16.2.1 20260810
+CFLAGS:     -std=gnu11 -O2 -march=native -g -Wall -Wextra -pthread -I../../00_common/code/include -Isrc
+REPS=5 DUR_MS=300 WARM_MS=100 SEED=20261210 STRIPES=1024 MAIN_CPU=9
+THP enabled: [always] madvise never
+perf_event_paranoid: 2
+governor: powersave, no_turbo=0
+sha256 of sources: 11a0335426626d3e10678aedc41a6195c8dce5943d0402365e6f727835514cd2

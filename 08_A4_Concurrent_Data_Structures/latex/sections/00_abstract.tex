@@ -1,0 +1,21 @@
+% !TeX root = ../main.tex
+\begin{abstract}
+We build a fixed-size, separately chained hash table with 64-bit keys and protect it in three ways:
+one global mutex, 1024 padded lock stripes, and striped reader-writer locks. We test it with a sequential
+reference, disjoint and overlapping-key stress tests, a targeted duplicate-insert test, and
+ThreadSanitizer, and we measure it on 8 cores (16 hardware threads) of a 10-core Intel Core i9-10900F, with lookup, insert,
+erase-heavy and 70/30 mixed workloads for $10^4$--$10^6$ keys and 1--16 threads, using per-thread
+hardware counters. The coarse lock does not merely stop scaling: two threads are already slower than one,
+and at 16 threads the mixed workload runs at
+\csvq[2]{amdahl}{workload=mixed,strategy=coarse,n=10000}{s16}$\times$ its single-thread speed, with a p99
+latency of tens of microseconds. Striping costs nothing at one thread and reaches
+\csvq[1]{amdahl}{workload=lookup,strategy=striped,n=1000000}{s8}$\times$ on 8 cores for DRAM-bound
+lookups, but only \csvq[1]{amdahl}{workload=lookup,strategy=striped,n=10000}{s8}$\times$ for a
+cache-resident table. There, a one-time coherence cost (a line-transfer step at $T=2$, visible in HITM
+counts) explains the Karp--Flatt serial fraction, which \emph{falls} with $T$. Reader-writer locks never
+help with uniform keys and collapse under write skew. False-sharing microbenchmarks show up to
+\csvq[0]{falseshare}{op=atomic,placement=cores8,layout=packed}{slowdown_vs_pad64}$\times$ slowdowns from
+packed counters. Inside the table, \qty{128}{\byte}-padded locks beat \qty{64}{\byte} ones, a result the
+microbenchmark did not predict. Finally, a check-then-act insert is invisible to ThreadSanitizer and to
+our own first stress test; only a targeted test catches it reliably.
+\end{abstract}

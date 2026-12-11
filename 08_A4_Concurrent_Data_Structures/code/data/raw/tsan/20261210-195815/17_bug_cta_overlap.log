@@ -1,0 +1,1 @@
+PASS overlap  strategy=striped S=16    pad=64  alloc=pool    T=4 keys=64 ops/thread=20000 epochs=200 successful_writes=26687 size_reads=116353

@@ -1,0 +1,126 @@
+== htstress: seq / disjoint / overlap per configuration ==
+PASS seq      strategy=coarse  S=1     pad=64  alloc=pool    ops=100000 final_size=2017
+PASS disjoint strategy=coarse  S=1     pad=64  alloc=pool    T=8 ops/thread=100000 final_size=8112
+PASS overlap  strategy=coarse  S=1     pad=64  alloc=pool    T=8 keys=64 ops/thread=100000 epochs=200 successful_writes=266440 size_reads=15241028
+PASS insrace  strategy=coarse  S=1     pad=64  alloc=pool    T=8 keys=1024 rounds=50
+PASS seq      strategy=striped S=1     pad=0   alloc=pool    ops=100000 final_size=2042
+PASS disjoint strategy=striped S=1     pad=0   alloc=pool    T=8 ops/thread=100000 final_size=8177
+PASS overlap  strategy=striped S=1     pad=0   alloc=pool    T=8 keys=64 ops/thread=100000 epochs=200 successful_writes=266754 size_reads=15385742
+PASS insrace  strategy=striped S=1     pad=0   alloc=pool    T=8 keys=1024 rounds=50
+PASS seq      strategy=striped S=1     pad=64  alloc=pool    ops=100000 final_size=1999
+PASS disjoint strategy=striped S=1     pad=64  alloc=pool    T=8 ops/thread=100000 final_size=8158
+PASS overlap  strategy=striped S=1     pad=64  alloc=pool    T=8 keys=64 ops/thread=100000 epochs=200 successful_writes=266457 size_reads=15275360
+PASS insrace  strategy=striped S=1     pad=64  alloc=pool    T=8 keys=1024 rounds=50
+PASS seq      strategy=striped S=1     pad=128 alloc=pool    ops=100000 final_size=2053
+PASS disjoint strategy=striped S=1     pad=128 alloc=pool    T=8 ops/thread=100000 final_size=8235
+PASS overlap  strategy=striped S=1     pad=128 alloc=pool    T=8 keys=64 ops/thread=100000 epochs=200 successful_writes=266667 size_reads=39936006
+PASS insrace  strategy=striped S=1     pad=128 alloc=pool    T=8 keys=1024 rounds=50
+PASS seq      strategy=striped S=16    pad=0   alloc=pool    ops=100000 final_size=2042
+PASS disjoint strategy=striped S=16    pad=0   alloc=pool    T=8 ops/thread=100000 final_size=8195
+PASS overlap  strategy=striped S=16    pad=0   alloc=pool    T=8 keys=64 ops/thread=100000 epochs=200 successful_writes=266633 size_reads=3702219
+PASS insrace  strategy=striped S=16    pad=0   alloc=pool    T=8 keys=1024 rounds=50
+PASS seq      strategy=striped S=16    pad=64  alloc=pool    ops=100000 final_size=2092
+PASS disjoint strategy=striped S=16    pad=64  alloc=pool    T=8 ops/thread=100000 final_size=8290
+PASS overlap  strategy=striped S=16    pad=64  alloc=pool    T=8 keys=64 ops/thread=100000 epochs=200 successful_writes=267122 size_reads=3319249
+PASS insrace  strategy=striped S=16    pad=64  alloc=pool    T=8 keys=1024 rounds=50
+PASS seq      strategy=striped S=16    pad=128 alloc=pool    ops=100000 final_size=2087
+PASS disjoint strategy=striped S=16    pad=128 alloc=pool    T=8 ops/thread=100000 final_size=8198
+PASS overlap  strategy=striped S=16    pad=128 alloc=pool    T=8 keys=64 ops/thread=100000 epochs=200 successful_writes=266315 size_reads=3313847
+PASS insrace  strategy=striped S=16    pad=128 alloc=pool    T=8 keys=1024 rounds=50
+PASS seq      strategy=striped S=1024  pad=0   alloc=pool    ops=100000 final_size=2073
+PASS disjoint strategy=striped S=1024  pad=0   alloc=pool    T=8 ops/thread=100000 final_size=8248
+PASS overlap  strategy=striped S=1024  pad=0   alloc=pool    T=8 keys=64 ops/thread=100000 epochs=200 successful_writes=266431 size_reads=993130
+PASS insrace  strategy=striped S=1024  pad=0   alloc=pool    T=8 keys=1024 rounds=50
+PASS seq      strategy=striped S=1024  pad=64  alloc=pool    ops=100000 final_size=2015
+PASS disjoint strategy=striped S=1024  pad=64  alloc=pool    T=8 ops/thread=100000 final_size=8101
+PASS overlap  strategy=striped S=1024  pad=64  alloc=pool    T=8 keys=64 ops/thread=100000 epochs=200 successful_writes=267077 size_reads=952376
+PASS insrace  strategy=striped S=1024  pad=64  alloc=pool    T=8 keys=1024 rounds=50
+PASS seq      strategy=striped S=1024  pad=128 alloc=pool    ops=100000 final_size=1991
+PASS disjoint strategy=striped S=1024  pad=128 alloc=pool    T=8 ops/thread=100000 final_size=8035
+PASS overlap  strategy=striped S=1024  pad=128 alloc=pool    T=8 keys=64 ops/thread=100000 epochs=200 successful_writes=266565 size_reads=968386
+PASS insrace  strategy=striped S=1024  pad=128 alloc=pool    T=8 keys=1024 rounds=50
+PASS seq      strategy=rwlock  S=16    pad=64  alloc=pool    ops=100000 final_size=2118
+PASS disjoint strategy=rwlock  S=16    pad=64  alloc=pool    T=8 ops/thread=100000 final_size=8153
+PASS overlap  strategy=rwlock  S=16    pad=64  alloc=pool    T=8 keys=64 ops/thread=100000 epochs=200 successful_writes=265997 size_reads=3851331
+PASS insrace  strategy=rwlock  S=16    pad=64  alloc=pool    T=8 keys=1024 rounds=50
+PASS seq      strategy=rwlock  S=1024  pad=64  alloc=pool    ops=100000 final_size=2126
+PASS disjoint strategy=rwlock  S=1024  pad=64  alloc=pool    T=8 ops/thread=100000 final_size=8230
+PASS overlap  strategy=rwlock  S=1024  pad=64  alloc=pool    T=8 keys=64 ops/thread=100000 epochs=200 successful_writes=267150 size_reads=1380261
+PASS insrace  strategy=rwlock  S=1024  pad=64  alloc=pool    T=8 keys=1024 rounds=50
+PASS seq      strategy=coarse  S=1     pad=64  alloc=malloc  ops=100000 final_size=2017
+PASS disjoint strategy=coarse  S=1     pad=64  alloc=malloc  T=8 ops/thread=100000 final_size=8112
+PASS overlap  strategy=coarse  S=1     pad=64  alloc=malloc  T=8 keys=64 ops/thread=100000 epochs=200 successful_writes=266802 size_reads=18475336
+PASS insrace  strategy=coarse  S=1     pad=64  alloc=malloc  T=8 keys=1024 rounds=50
+PASS seq      strategy=striped S=1     pad=0   alloc=malloc  ops=100000 final_size=2042
+PASS disjoint strategy=striped S=1     pad=0   alloc=malloc  T=8 ops/thread=100000 final_size=8177
+PASS overlap  strategy=striped S=1     pad=0   alloc=malloc  T=8 keys=64 ops/thread=100000 epochs=200 successful_writes=266774 size_reads=16215973
+PASS insrace  strategy=striped S=1     pad=0   alloc=malloc  T=8 keys=1024 rounds=50
+PASS seq      strategy=striped S=1     pad=64  alloc=malloc  ops=100000 final_size=1999
+PASS disjoint strategy=striped S=1     pad=64  alloc=malloc  T=8 ops/thread=100000 final_size=8158
+PASS overlap  strategy=striped S=1     pad=64  alloc=malloc  T=8 keys=64 ops/thread=100000 epochs=200 successful_writes=266626 size_reads=15967320
+PASS insrace  strategy=striped S=1     pad=64  alloc=malloc  T=8 keys=1024 rounds=50
+PASS seq      strategy=striped S=1     pad=128 alloc=malloc  ops=100000 final_size=2053
+PASS disjoint strategy=striped S=1     pad=128 alloc=malloc  T=8 ops/thread=100000 final_size=8235
+PASS overlap  strategy=striped S=1     pad=128 alloc=malloc  T=8 keys=64 ops/thread=100000 epochs=200 successful_writes=266446 size_reads=16097596
+PASS insrace  strategy=striped S=1     pad=128 alloc=malloc  T=8 keys=1024 rounds=50
+PASS seq      strategy=striped S=16    pad=0   alloc=malloc  ops=100000 final_size=2042
+PASS disjoint strategy=striped S=16    pad=0   alloc=malloc  T=8 ops/thread=100000 final_size=8195
+PASS overlap  strategy=striped S=16    pad=0   alloc=malloc  T=8 keys=64 ops/thread=100000 epochs=200 successful_writes=266433 size_reads=3614462
+PASS insrace  strategy=striped S=16    pad=0   alloc=malloc  T=8 keys=1024 rounds=50
+PASS seq      strategy=striped S=16    pad=64  alloc=malloc  ops=100000 final_size=2092
+PASS disjoint strategy=striped S=16    pad=64  alloc=malloc  T=8 ops/thread=100000 final_size=8290
+PASS overlap  strategy=striped S=16    pad=64  alloc=malloc  T=8 keys=64 ops/thread=100000 epochs=200 successful_writes=267046 size_reads=3512786
+PASS insrace  strategy=striped S=16    pad=64  alloc=malloc  T=8 keys=1024 rounds=50
+PASS seq      strategy=striped S=16    pad=128 alloc=malloc  ops=100000 final_size=2087
+PASS disjoint strategy=striped S=16    pad=128 alloc=malloc  T=8 ops/thread=100000 final_size=8198
+PASS overlap  strategy=striped S=16    pad=128 alloc=malloc  T=8 keys=64 ops/thread=100000 epochs=200 successful_writes=266577 size_reads=4108904
+PASS insrace  strategy=striped S=16    pad=128 alloc=malloc  T=8 keys=1024 rounds=50
+PASS seq      strategy=striped S=1024  pad=0   alloc=malloc  ops=100000 final_size=2073
+PASS disjoint strategy=striped S=1024  pad=0   alloc=malloc  T=8 ops/thread=100000 final_size=8248
+PASS overlap  strategy=striped S=1024  pad=0   alloc=malloc  T=8 keys=64 ops/thread=100000 epochs=200 successful_writes=266610 size_reads=998350
+PASS insrace  strategy=striped S=1024  pad=0   alloc=malloc  T=8 keys=1024 rounds=50
+PASS seq      strategy=striped S=1024  pad=64  alloc=malloc  ops=100000 final_size=2015
+PASS disjoint strategy=striped S=1024  pad=64  alloc=malloc  T=8 ops/thread=100000 final_size=8101
+PASS overlap  strategy=striped S=1024  pad=64  alloc=malloc  T=8 keys=64 ops/thread=100000 epochs=200 successful_writes=266849 size_reads=985450
+PASS insrace  strategy=striped S=1024  pad=64  alloc=malloc  T=8 keys=1024 rounds=50
+PASS seq      strategy=striped S=1024  pad=128 alloc=malloc  ops=100000 final_size=1991
+PASS disjoint strategy=striped S=1024  pad=128 alloc=malloc  T=8 ops/thread=100000 final_size=8035
+PASS overlap  strategy=striped S=1024  pad=128 alloc=malloc  T=8 keys=64 ops/thread=100000 epochs=200 successful_writes=266848 size_reads=1017857
+PASS insrace  strategy=striped S=1024  pad=128 alloc=malloc  T=8 keys=1024 rounds=50
+PASS seq      strategy=rwlock  S=16    pad=64  alloc=malloc  ops=100000 final_size=2118
+PASS disjoint strategy=rwlock  S=16    pad=64  alloc=malloc  T=8 ops/thread=100000 final_size=8153
+PASS overlap  strategy=rwlock  S=16    pad=64  alloc=malloc  T=8 keys=64 ops/thread=100000 epochs=200 successful_writes=265996 size_reads=4044112
+PASS insrace  strategy=rwlock  S=16    pad=64  alloc=malloc  T=8 keys=1024 rounds=50
+PASS seq      strategy=rwlock  S=1024  pad=64  alloc=malloc  ops=100000 final_size=2126
+PASS disjoint strategy=rwlock  S=1024  pad=64  alloc=malloc  T=8 ops/thread=100000 final_size=8230
+PASS overlap  strategy=rwlock  S=1024  pad=64  alloc=malloc  T=8 keys=64 ops/thread=100000 epochs=200 successful_writes=267168 size_reads=1095535
+PASS insrace  strategy=rwlock  S=1024  pad=64  alloc=malloc  T=8 keys=1024 rounds=50
+== overlap with a larger key range (less contention, more chains) ==
+PASS overlap  strategy=coarse  S=1     pad=64  alloc=pool    T=8 keys=4096 ops/thread=200000 epochs=200 successful_writes=533040 size_reads=37503291
+PASS overlap  strategy=striped S=256   pad=64  alloc=pool    T=8 keys=4096 ops/thread=200000 epochs=200 successful_writes=532697 size_reads=561904
+PASS overlap  strategy=rwlock  S=256   pad=64  alloc=pool    T=8 keys=4096 ops/thread=200000 epochs=200 successful_writes=532900 size_reads=611182
+== global size counter mode ==
+PASS seq      strategy=striped S=64    pad=64  alloc=pool    ops=100000 final_size=1982
+PASS disjoint strategy=striped S=64    pad=64  alloc=pool    T=8 ops/thread=100000 final_size=8178
+PASS overlap  strategy=striped S=64    pad=64  alloc=pool    T=8 keys=64 ops/thread=100000 epochs=200 successful_writes=265809 size_reads=49356221
+PASS insrace  strategy=striped S=64    pad=64  alloc=pool    T=8 keys=1024 rounds=50
+== 16 threads on 2 CPUs (heavy preemption), hot keys ==
+PASS overlap  strategy=coarse  S=1     pad=64  alloc=pool    T=16 keys=16 ops/thread=50000 epochs=200 successful_writes=265918 size_reads=19502330
+PASS overlap  strategy=striped S=16    pad=64  alloc=pool    T=16 keys=16 ops/thread=50000 epochs=200 successful_writes=266107 size_reads=4262911
+PASS overlap  strategy=rwlock  S=16    pad=64  alloc=pool    T=16 keys=16 ops/thread=50000 epochs=200 successful_writes=266065 size_reads=4369863
+== htbench end-of-run invariant check (each workload, each strategy) ==
+PASS htbench  workload=lookup strategy=coarse check_ok=1
+PASS htbench  workload=lookup strategy=striped check_ok=1
+PASS htbench  workload=lookup strategy=rwlock check_ok=1
+PASS htbench  workload=mixed strategy=coarse check_ok=1
+PASS htbench  workload=mixed strategy=striped check_ok=1
+PASS htbench  workload=mixed strategy=rwlock check_ok=1
+PASS htbench  workload=erase strategy=coarse check_ok=1
+PASS htbench  workload=erase strategy=striped check_ok=1
+PASS htbench  workload=erase strategy=rwlock check_ok=1
+PASS htbench  workload=insert strategy=coarse check_ok=1
+PASS htbench  workload=insert strategy=striped check_ok=1
+PASS htbench  workload=insert strategy=rwlock check_ok=1
+
+validate.sh: 118 passed, 0 failed
+exit 0

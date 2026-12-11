@@ -1,0 +1,24 @@
+cc -std=gnu11 -O2 -march=native -g -Wall -Wextra -pthread -I../../00_common/code/include -Isrc -fsanitize=address,undefined -fno-omit-frame-pointer -O1 -g src/htstress.c src/ht.c src/benchutil.c ../../00_common/code/src/common.c -o build/htstress-asan -lm -pthread
+scripts/asan.sh
+PASS seq      strategy=coarse  S=1     pad=64  alloc=malloc  ops=50000 final_size=2010
+PASS disjoint strategy=coarse  S=1     pad=64  alloc=malloc  T=4 ops/thread=50000 final_size=4052
+PASS overlap  strategy=coarse  S=1     pad=64  alloc=malloc  T=4 keys=64 ops/thread=50000 epochs=200 successful_writes=66742 size_reads=13683891
+PASS insrace  strategy=coarse  S=1     pad=64  alloc=malloc  T=4 keys=1024 rounds=50
+PASS seq      strategy=striped S=16    pad=0   alloc=malloc  ops=50000 final_size=2010
+PASS disjoint strategy=striped S=16    pad=0   alloc=malloc  T=4 ops/thread=50000 final_size=4052
+PASS overlap  strategy=striped S=16    pad=0   alloc=malloc  T=4 keys=64 ops/thread=50000 epochs=200 successful_writes=66776 size_reads=426699
+PASS insrace  strategy=striped S=16    pad=0   alloc=malloc  T=4 keys=1024 rounds=50
+PASS seq      strategy=striped S=1024  pad=64  alloc=malloc  ops=50000 final_size=2010
+PASS disjoint strategy=striped S=1024  pad=64  alloc=malloc  T=4 ops/thread=50000 final_size=4052
+PASS overlap  strategy=striped S=1024  pad=64  alloc=malloc  T=4 keys=64 ops/thread=50000 epochs=200 successful_writes=66824 size_reads=105539
+PASS insrace  strategy=striped S=1024  pad=64  alloc=malloc  T=4 keys=1024 rounds=50
+PASS seq      strategy=rwlock  S=16    pad=64  alloc=malloc  ops=50000 final_size=2010
+PASS disjoint strategy=rwlock  S=16    pad=64  alloc=malloc  T=4 ops/thread=50000 final_size=4052
+PASS overlap  strategy=rwlock  S=16    pad=64  alloc=malloc  T=4 keys=64 ops/thread=50000 epochs=200 successful_writes=66843 size_reads=374686
+PASS insrace  strategy=rwlock  S=16    pad=64  alloc=malloc  T=4 keys=1024 rounds=50
+PASS seq      strategy=striped S=64    pad=64  alloc=pool    ops=50000 final_size=2010
+PASS disjoint strategy=striped S=64    pad=64  alloc=pool    T=4 ops/thread=50000 final_size=4052
+PASS overlap  strategy=striped S=64    pad=64  alloc=pool    T=4 keys=64 ops/thread=50000 epochs=200 successful_writes=66882 size_reads=51349
+PASS insrace  strategy=striped S=64    pad=64  alloc=pool    T=4 keys=1024 rounds=50
+asan.sh: 20 passed, 0 failed
+exit 0

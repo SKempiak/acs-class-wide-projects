@@ -1,0 +1,21 @@
+% !TeX root = ../main.tex
+\section{Prompts Given to the AI Agent}\label{app:prompts}
+The orchestrating Claude Code session wrote the two files below and gave them to the sub-agent that
+wrote this project's code and report. They are included verbatim from \code{04_prompts/track_a/};
+any follow-up prompt for A4 would be added there as \code{A4_02_*.md} and listed here.
+Non-ASCII characters are mapped to their \LaTeX{} equivalents for typesetting.
+
+\lstset{literate=
+  {×}{{$\times$}}1 {–}{{--}}1 {—}{{---}}1 {…}{{\ldots}}1 {→}{{$\rightarrow$}}1 {∈}{{$\in$}}1
+  {−}{{$-$}}1 {≈}{{$\approx$}}1 {≤}{{$\le$}}1 {≥}{{$\ge$}}1 {⁴}{{$^4$}}1 {⁵}{{$^5$}}1 {⁶}{{$^6$}}1}
+
+\lstset{basicstyle=\ttfamily\fontsize{6}{7}\selectfont, breaklines, columns=fullflexible, frame=none}
+\subsection{Shared brief (\code{00_shared_brief.md})}
+\begin{multicols}{2}
+\lstinputlisting{../../04_prompts/track_a/00_shared_brief.md}
+\end{multicols}
+
+\subsection{Project prompt (\code{A4_01_concurrent_hash_table.md})}
+\begin{multicols}{2}
+\lstinputlisting{../../04_prompts/track_a/A4_01_concurrent_hash_table.md}
+\end{multicols}

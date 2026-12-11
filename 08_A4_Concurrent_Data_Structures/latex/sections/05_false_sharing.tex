@@ -1,0 +1,125 @@
+% !TeX root = ../main.tex
+\section{False Sharing}\label{sec:false-sharing}
+\rubric{Stress/race/false-sharing tests}{20}{False-sharing experiment: padded vs.\ unpadded counters (here)
+and stripe locks inside the table (\cref{sec:stripes}), with HITM counters.}
+
+\begin{hypothesis}
+  $T$ threads each increment their \emph{own} counter, so the threads logically share nothing; any
+  slowdown when the counters share a cache line is coherence traffic. With packed counters every
+  \code{lock xadd} must pull the line from the last writer's core (\qtyrange{60}{100}{\nano\second}
+  versus $\approx$\qty{4}{\nano\second} L1-local), so packed atomic counters on 2 cores should be
+  \numrange{5}{20}$\times$ slower than padded ones, with up to one HITM per increment, and worse with
+  more cores. Plain increments should suffer less (buffered stores drain in bursts while the core owns
+  the line). An SMT pair shares one L1, so no coherence transfer and little penalty. \qty{128}{\byte}
+  padding should not beat \qty{64}{\byte} (each thread only touches its own line).
+\end{hypothesis}
+
+\begin{knobs}
+  Program  & \code{build/fsbench}: \num{2e7} increments per thread (fixed work), spin-barrier start \\
+  Layouts  & packed (counters \qty{8}{\byte} apart, one line), pad64 (\qty{64}{\byte} apart), pad128 (\qty{128}{\byte} apart) \\
+  Ops      & plain (\code{volatile} load + store) and atomic (\code{__atomic_fetch_add}, relaxed: \code{lock xadd}) \\
+  Placement& 2, 4, 8 threads on physical cores 1.., and 2 threads on the SMT pair 1/11 \\
+  Counters & HITM loads, off-core RFOs, \code{machine_clears.memory_ordering} (in place of L3 misses) \\
+  Script   & \code{scripts/run.sh falseshare}; 5 interleaved repetitions \\
+\end{knobs}
+
+\begin{figure}[tbp]
+  \centering
+  \IfDataExists{falseshare}{%
+  \begin{tikzpicture}
+    \begin{groupplot}[group style={group size=2 by 1, horizontal sep=1.2cm, ylabels at=edge left},
+      acs, width=0.52\linewidth, height=0.42\linewidth, ybar=0.6pt, /pgf/bar width=6pt,
+      ymode=log, log origin=infty, log ticks with fixed point, xtick={0,1,2,3},
+      xticklabels={2 cores,4 cores,8 cores,SMT pair}, x tick label style={font=\scriptsize},
+      enlarge x limits=0.18, ymin=0.5, ylabel={ns per increment (per thread)}, title style={font=\small}]
+      \nextgroupplot[title={plain (load + store)}, ytick={0.5,1,2,5}, legend to name=fslegend, legend columns=3]
+        \foreach \L/\C in {packed/BrickRed, pad64/NavyBlue, pad128/ForestGreen}{%
+          \edef\cmd{\noexpand\addplot+[fill=\C!60, draw=\C, iqr bars]
+            table[x=pidx, y=ns_per_inc_median, iqr of=ns_per_inc, only if={op}{plain}, only if={layout}{\L}] {data/falseshare.csv};}\cmd}
+        \legend{packed, pad64, pad128}
+      \nextgroupplot[title={atomic (\code{lock xadd})}, ytick={1,3,10,30,100,300}]
+        \foreach \L/\C in {packed/BrickRed, pad64/NavyBlue, pad128/ForestGreen}{%
+          \edef\cmd{\noexpand\addplot+[fill=\C!60, draw=\C, iqr bars]
+            table[x=pidx, y=ns_per_inc_median, iqr of=ns_per_inc, only if={op}{atomic}, only if={layout}{\L}] {data/falseshare.csv};}\cmd}
+    \end{groupplot}
+  \end{tikzpicture}\\[2pt]
+  \pgfplotslegendfromname{fslegend}}
+  \caption{Per-thread cost of one increment of a thread-private counter (log scale; median and IQR of
+  5 repetitions). Only the counters' placement changes. Data: \code{falseshare.csv}.}\label{fig:falseshare}
+\end{figure}
+
+\begin{table}[tbp]
+  \centering\small
+  \caption{False-sharing counters per 1000 increments (medians), and slowdown relative to pad64 at the same placement (pad128 rows omitted: within noise of pad64, see \cref{fig:falseshare}).
+  HITM: loads served by a modified line in another core; RFO: read-for-ownership
+  requests leaving the core; MO clears: pipeline flushes from memory-ordering conflicts. Data:
+  \code{falseshare.csv}.}\label{tab:falseshare}
+  \IfDataExists{falseshare}{%
+    \cdsload{falseshare}\def\cdsRows{}%
+    \pgfplotsforeachungrouped \cdsR in {0,...,\cdsLast}{%
+      \cdsstr{op}\tA\cdsstr{placement}\tB\cdsstr{layout}\tC
+      \cdsget[2]{ns_per_inc_median}\tD\cdsget[1]{hitm_per_kinc_median}\tE\cdsget[1]{rfo_per_kinc_median}\tF
+      \cdsget[1]{clears_per_kinc_median}\tG\cdsget[2]{slowdown_vs_pad64}\tH
+      \edef\tCC{\tC}\ifx\tCC\cdsPadSkip\else
+      \eappto\cdsRows{\expandonce\tA & \noexpand\cdsplace{\expandonce\tB} & \expandonce\tC & \expandonce\tD &
+        \expandonce\tE & \expandonce\tF & \expandonce\tG & \expandonce\tH$\times$\noexpand\\}\fi}%
+    \setlength{\tabcolsep}{4pt}%
+    \begin{tabular}{@{}lllrrrrr@{}}
+      \toprule
+      Op & Placement & Layout & ns/inc & HITM/k & RFO/k & MO clears/k & vs.\ pad64 \\
+      \midrule
+      \cdsRows
+      \bottomrule
+    \end{tabular}}
+\end{table}
+
+\subsection{Analysis}
+\textbf{Atomic increments} show textbook false sharing (\cref{fig:falseshare}). Packed counters cost
+\csvq[1]{falseshare}{op=atomic,placement=cores2,layout=packed}{ns_per_inc_median}\,ns per increment on
+two cores, \csvq[1]{falseshare}{op=atomic,placement=cores2,layout=packed}{slowdown_vs_pad64}$\times$ the
+padded \csvq[1]{falseshare}{op=atomic,placement=cores2,layout=pad64}{ns_per_inc_median}\,ns. The penalty
+grows with the number of cores fighting over the line, to
+\csvq[0]{falseshare}{op=atomic,placement=cores8,layout=packed}{slowdown_vs_pad64}$\times$ on eight. The
+counters give the mechanism: \csvq[0]{falseshare}{op=atomic,placement=cores8,layout=packed}{hitm_per_kinc_median}
+HITM loads and \csvq[0]{falseshare}{op=atomic,placement=cores8,layout=packed}{rfo_per_kinc_median} off-core
+RFOs per 1000 increments, i.e.\ nearly every \code{lock xadd} had to fetch the line from the core that
+wrote it last. With padding both are zero. At 8 cores each thread waits
+\csvq[0]{falseshare}{op=atomic,placement=cores8,layout=packed}{ns_per_inc_median}\,ns per increment: the line
+is handed from core to core, so each thread's increment pays for the hand-offs of all the cores queued
+ahead of it. This is the hypothesised mechanism. The 2-core slowdown is just below our 5--20$\times$ guess, and the
+8-core one far above it: we had not accounted for the queueing.
+
+\textbf{Plain increments} also slow down, but less
+(\csvq[1]{falseshare}{op=plain,placement=cores2,layout=packed}{slowdown_vs_pad64}$\times$ on 2 cores,
+\csvq[1]{falseshare}{op=plain,placement=cores8,layout=packed}{slowdown_vs_pad64}$\times$ on 8). They need only
+\csvq[0]{falseshare}{op=plain,placement=cores2,layout=packed}{rfo_per_kinc_median}--\csvq[0]{falseshare}{op=plain,placement=cores8,layout=packed}{rfo_per_kinc_median}
+RFOs per 1000 increments and almost no HITM loads. The core's own load is forwarded from its store buffer,
+and each time it obtains the line, a burst of buffered stores drains into it, so the line moves roughly once
+per few dozen increments instead of once per increment. The packed plain case also takes
+\csvq[0]{falseshare}{op=plain,placement=cores8,layout=packed}{clears_per_kinc_median} memory-ordering
+machine clears per 1000 increments, the same pipeline effect as on the SMT pair below. The non-atomic case therefore
+\emph{understates} the damage that the same layout does to locks and atomics. A false-sharing benchmark
+built on plain \code{counter++} would conclude that padding is a minor optimisation.
+
+\textbf{The SMT pair} behaves differently from the hypothesis in an instructive way. Atomic increments
+show no layout effect at all (packed
+\csvq[1]{falseshare}{op=atomic,placement=smt2,layout=packed}{ns_per_inc_median} vs.\ padded
+\csvq[1]{falseshare}{op=atomic,placement=smt2,layout=pad64}{ns_per_inc_median}\,ns; both are slower than one
+thread per core because the two threads share one core's execution resources). There is no coherence
+traffic (0 HITM, 0 RFO), as predicted. Plain increments on packed counters, however, are
+\csvq[1]{falseshare}{op=plain,placement=smt2,layout=packed}{slowdown_vs_pad64}$\times$ slower,
+\emph{without any} HITM or RFO. The cause is the memory-ordering machine clear: the core loads
+speculatively, and when the sibling thread stores to a line that a not-yet-retired load has read, the
+pipeline is flushed to preserve x86 load ordering. We measured
+\csvq[0]{falseshare}{op=plain,placement=smt2,layout=packed}{clears_per_kinc_median} such clears per 1000
+increments, against \csvq[0]{falseshare}{op=plain,placement=smt2,layout=pad64}{clears_per_kinc_median}
+padded. False sharing on one core is thus a pipeline problem, not a coherence problem, and the HITM
+counter is blind to it.
+
+\textbf{64 versus 128 bytes.} pad128 is indistinguishable from pad64 in every configuration, so on this
+CPU the adjacent-line prefetcher does not create measurable false sharing between neighbouring
+\qty{64}{\byte} lines. It fetches the buddy line on reads, while each thread here only writes its own.
+For these counters \qty{64}{\byte} padding is enough. That conclusion does
+\emph{not} carry over to the stripe locks inside the table, where lines miss constantly and \qty{128}{\byte}
+padding is up to tens of percent faster (\cref{sec:stripes}). The second false-sharing experiment, unpadded versus padded stripe locks
+inside the hash table, is in \cref{sec:stripes}.

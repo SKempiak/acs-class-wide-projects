@@ -1,0 +1,70 @@
+% !TeX root = ../main.tex
+\section{Counters and Coherence Hot Spots}\label{sec:counters}
+\rubric{Analysis and insight}{25}{Contention points and coherence hot spots backed by HITM counts; LLC misses, cycles.}
+\rubric{Experimental rigor}{20}{Hardware counters (cycles, instructions, LLC misses, HITM) for the configurations.}
+
+\begin{figure}[tbp]
+  \centering
+  \IfDataExists{scaling}{%
+  \begin{tikzpicture}
+    \begin{groupplot}[group style={group size=3 by 2, horizontal sep=1.75cm, vertical sep=1.35cm,
+        xlabels at=edge bottom},
+      acs, cds thread axis, width=0.34\linewidth, height=0.31\linewidth, xlabel={threads $T$},
+      title style={font=\small}, ylabel style={font=\footnotesize}]
+      \nextgroupplot[title={mixed, $n=10^4$}, ylabel={HITM loads / 1000 ops}, legend to name=ctrlegend, legend columns=3]
+        \cdsscalplot{mixed}{10000}{hitm_per_kop}\cdssmtline
+        \legend{coarse, striped, rwlock}
+      \nextgroupplot[title={mixed, $n=10^6$}]\cdsscalplot{mixed}{1000000}{hitm_per_kop}\cdssmtline
+      \nextgroupplot[title={mixed, $n=10^6$}, ylabel={L3 misses / 1000 ops}]\cdsscalplot{mixed}{1000000}{llc_per_kop}\cdssmtline
+      \nextgroupplot[title={mixed, $n=10^4$}, ylabel={off-core RFOs / 1000 ops}]\cdsscalplot{mixed}{10000}{rfo_per_kop}\cdssmtline
+      \nextgroupplot[title={mixed, $n=10^4$}, ylabel={core cycles / op}, ymode=log, log ticks with fixed point, ytick={150,200,300,500,700,1000}]\cdsscalplot{mixed}{10000}{cyc_per_op}\cdssmtline
+      \nextgroupplot[title={mixed, $n=10^6$}, ylabel={core cycles / op}, ymode=log, log ticks with fixed point, ytick={400,600,1000,1500}]\cdsscalplot{mixed}{1000000}{cyc_per_op}\cdssmtline
+    \end{groupplot}
+  \end{tikzpicture}\\[2pt]
+  \pgfplotslegendfromname{ctrlegend}}
+  \caption{User-space counters per operation, summed over all worker threads (median and IQR), mixed
+  workload. Data: \code{scaling.csv}.}\label{fig:counters}
+\end{figure}
+
+\Cref{fig:counters} shows where the coherence traffic comes from. All counters are user-space only and
+summed over the worker threads; the values are per operation.
+
+\textbf{The global lock line.} With one thread, every configuration has essentially zero HITM loads: the
+lock, buckets and nodes are always in the core's own cache. At $T=2$ coarse locking jumps to
+\csvq{scaling}{workload=mixed,strategy=coarse,n=10000,threads=2}{hitm_per_kop_median} HITM loads and
+\csvq{scaling}{workload=mixed,strategy=coarse,n=10000,threads=2}{rfo_per_kop_median} off-core RFOs per 1000
+operations ($n=10^4$). Nearly every operation now reads a line that another core last modified (the lock
+word, and the bucket head and node that the previous lock holder wrote), and it issues one or two RFOs: the
+\code{lock cmpxchg} to take the lock, the release store, and its own writes. Cycles per operation rise from
+\csvq{scaling}{workload=mixed,strategy=coarse,n=10000,threads=1}{cyc_per_op_median} to
+\csvq{scaling}{workload=mixed,strategy=coarse,n=10000,threads=8}{cyc_per_op_median} at $T=8$, and that
+counts only user mode: the \code{futex} sleeps are extra. This one line is the hot spot that serialises
+the coarse table.
+
+\textbf{Striped locks still move lines.} Striping removes \emph{waiting}, but not \emph{migration}. A
+random operation at $T\ge2$ takes a stripe lock that another core most likely touched last, and on
+writes it modifies a bucket head or node that another core may hold. Striped $n=10^4$ therefore still
+shows \csvq{scaling}{workload=mixed,strategy=striped,n=10000,threads=8}{hitm_per_kop_median} HITM loads
+and \csvq{scaling}{workload=mixed,strategy=striped,n=10000,threads=8}{rfo_per_kop_median} RFOs per 1000
+operations at $T=8$, a large fraction of the coarse values. The difference is that these transfers
+happen \emph{in parallel} on different lines instead of queueing on one. The per-operation cycle count
+still grows from \csvq{scaling}{workload=mixed,strategy=striped,n=10000,threads=1}{cyc_per_op_median} to
+\csvq{scaling}{workload=mixed,strategy=striped,n=10000,threads=8}{cyc_per_op_median}; that growth is the
+\enquote{coherence tax} that keeps cache-resident speedups well below $T$ (\cref{sec:amdahl}).
+
+\textbf{$10^6$ keys: misses, not coherence.} At $n=10^6$ the L3-miss event fires
+\csvq[0]{scaling}{workload=mixed,strategy=striped,n=1000000,threads=1}{llc_per_kop_median} times per 1000
+operations at $T=1$. That is more than the two or three demand misses we expect per operation (bucket
+line plus one or two nodes), so the event presumably also counts L2 prefetcher misses. The cycle count
+is dominated by DRAM latency (\csvq{scaling}{workload=mixed,strategy=striped,n=1000000,threads=1}{cyc_per_op_median}
+cycles per operation). HITM per operation is lower than at $10^4$
+(\csvq{scaling}{workload=mixed,strategy=striped,n=1000000,threads=8}{hitm_per_kop_median}/1000 at $T=8$),
+because in a \qty{40}{\mebi\byte} table a line another core touched has usually been evicted before anyone
+needs it again. Cycles per operation barely change from $T=1$ to $T=8$ (to
+\csvq{scaling}{workload=mixed,strategy=striped,n=1000000,threads=8}{cyc_per_op_median}). Each thread just
+waits on its own independent misses, which is why the large table scales best. At $T=16$ HITM per
+operation roughly triples for every strategy. We did not isolate the cause. A plausible one is that twice as
+many threads are active, so a line that was just written is more often still Modified in another core
+when it is requested. (L3-miss counts at $T=16$ are
+unreliable; see \cref{sec:limitations}.)
+

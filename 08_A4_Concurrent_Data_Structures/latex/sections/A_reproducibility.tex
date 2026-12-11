@@ -1,0 +1,64 @@
+% !TeX root = ../main.tex
+\section{Reproducibility}\label{app:repro}
+
+Code, raw data and processed data are in \code{08_A4_Concurrent_Data_Structures/code/} of the repository
+(\coderepo), and the report is in \code{latex/}. From the repository root:
+\begin{lstlisting}[language=bash]
+make tools                                            # not needed by A4 (process.py is stdlib Python)
+cd 08_A4_Concurrent_Data_Structures/code
+make                                                  # build/{htbench,htstress,fsbench}
+taskset -c 0,10 make test                             # functional + stress tests (Table 1)
+taskset -c 0,10 make tsan                             # TSan suite, bug builds, detection rates
+taskset -c 0,10 make asan                             # ASan/UBSan stress tests
+L=/tmp/claude-1000/s/135918132432/scratchpad/bench.lock    # shared lock used on the test machine
+for e in scaling_lookup scaling_mixed scaling_erase scaling_insert stripes skew knobs falseshare; do
+  flock -w 3600 $L scripts/run.sh $e                  # one experiment per lock acquisition
+done
+SEED=20261211 flock -w 3600 $L scripts/run.sh scaling_mixed   # second scaling_mixed run (pooled)
+cd ../.. && 00_common/code/scripts/sync_data.sh 08_A4_Concurrent_Data_Structures && make a4
+\end{lstlisting}
+\code{scripts/run.sh process} regenerates every processed CSV from the newest raw run of each experiment (the \code{scaling_*} experiments pool all their runs);
+\code{scripts/process.py --run <timestamp>} selects a specific one. Each raw run directory holds
+\code{raw.csv} (one row per run, with every counter), \code{env.txt} (\code{collect_env.sh} output,
+load average and top processes before the run, wall time and load after), \code{build.txt} (git commit and
+dirty state, compiler, flags, a SHA-256 of the sources), \code{commands.txt} (every command, in execution
+order) and \code{configs.txt}. The console log of the timed chain is
+\code{data/raw/run_log_20261210-195052.txt} (plus \code{.fs} for the false-sharing re-run).
+
+\begin{table}[h]
+  \centering\small
+  \caption{Raw run behind each processed file (\code{data/processed/provenance.csv}; paths under
+  \code{code/data/raw/}).}\label{tab:provenance}
+  \IfDataExists{provenance}{%
+    \cdsload{provenance}\def\cdsRows{}%
+    \pgfplotsforeachungrouped \cdsR in {0,...,\cdsLast}{%
+      \cdsstr{experiment}\tA\cdsstr{raw_dir}\tB
+      \eappto\cdsRows{\noexpand\code{\expandonce\tA} & \noexpand\code{\expandonce\tB}\noexpand\\}}%
+    \begin{tabular}{@{}ll@{}}
+      \toprule
+      Experiment & Raw run directory \\
+      \midrule
+      \cdsRows
+      \bottomrule
+    \end{tabular}}
+\end{table}
+
+\begin{table}[h]
+  \centering\small
+  \caption{Figures and tables and the processed files they read.}\label{tab:fig-map}
+  \begin{tabularx}{\linewidth}{@{}lX@{}}
+    \toprule
+    Figure / table & Processed file (raw experiment) \\
+    \midrule
+    \Cref{tab:tests,tab:tsan,tab:cta} & \code{test_summary.csv}, \code{tsan_summary.csv}, \code{cta_detection.csv} (\code{validate/}, \code{tsan/}) \\
+    \Cref{fig:falseshare}, \cref{tab:falseshare} & \code{falseshare.csv} (\code{falseshare}) \\
+    \Cref{fig:scaling,fig:latency,fig:counters,fig:amdahl} & \code{scaling.csv} (\code{scaling_lookup}, \code{_mixed}, \code{_erase}, \code{_insert}) \\
+    Latency percentiles quoted in \cref{sec:latency} & \code{latency.csv} (same) \\
+    \Cref{tab:amdahl}, Amdahl curves & \code{amdahl.csv} (same) \\
+    \Cref{fig:stripes} & \code{stripes.csv} (\code{stripes}) \\
+    \Cref{fig:skew} & \code{skew.csv} (\code{skew}) \\
+    \Cref{tab:knobs} & \code{knobs.csv} (\code{knobs}) \\
+    Frequency, timer overhead (\cref{sec:method}) & \code{freq_summary.csv}, \code{knobs_overhead.csv} (scaling runs) \\
+    \bottomrule
+  \end{tabularx}
+\end{table}

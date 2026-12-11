@@ -1,0 +1,119 @@
+% !TeX root = ../main.tex
+\section{Amdahl's Law}\label{sec:amdahl}
+\rubric{Analysis and insight}{25}{Amdahl's Law and cache-coherence reasoning to interpret scalability limits.}
+
+\begin{hypothesis}
+  Coarse locking should fit $f\approx1$, or rather show speedups below 1, which Amdahl's Law cannot
+  express. Striped locking should give $f\approx$\numrange{0.01}{0.05} for lookups at $10^6$ and larger
+  values for $10^4$ and for write-heavy workloads. The Karp--Flatt serial fraction $e(T)$ should
+  \emph{grow} with $T$, because coherence costs grow with the number of cores sharing lines, whereas
+  Amdahl assumes a constant serial cost.
+\end{hypothesis}
+
+\textbf{Fit method.} For each workload, strategy and $n$ we take the measured speedups
+$S(T)=X(T)/X(1)$ (ratios of median throughputs, same strategy) at the physical-core points
+$T\in\{2,4,8\}$ and find the serial fraction $f\in[0,1]$ that minimises
+$\sum_T \bigl(S(T)-\tfrac{1}{f+(1-f)/T}\bigr)^2$ by grid search (step $10^{-4}$). $T=16$ is left out of the
+fit because SMT siblings are not extra cores. It is compared with the fit's prediction instead. We also
+report the Karp--Flatt metric \cite{karp1990measuring}, the serial fraction implied by each single point,
+$e(T)=\bigl(1/S(T)-1/T\bigr)/\bigl(1-1/T\bigr)$. If Amdahl's model held, $e(T)$ would be constant.
+
+\begin{figure}[tbp]
+  \centering
+  \IfDataExists{amdahl}{%
+  \begin{tikzpicture}
+    \begin{groupplot}[group style={group size=3 by 2, horizontal sep=1.0cm, vertical sep=1.35cm,
+        xlabels at=edge bottom, ylabels at=edge left},
+      acs, cds thread axis, width=0.37\linewidth, height=0.33\linewidth, ymode=log, log basis y=2,
+      ytick={0.25,0.5,1,2,4,8,16}, yticklabels={$\frac14$,$\frac12$,1,2,4,8,16}, ymin=0.15, ymax=20,
+      xlabel={threads $T$}, ylabel={speedup $S(T)$}, title style={font=\small}]
+      \nextgroupplot[title={lookup, $n=10^4$}, legend to name=amdlegend, legend columns=4]
+        \cdsamdpanel{lookup}{10000}
+        \legend{coarse, striped, rwlock, ideal}
+      \nextgroupplot[title={lookup, $n=10^5$}]\cdsamdpanel{lookup}{100000}
+      \nextgroupplot[title={lookup, $n=10^6$}]\cdsamdpanel{lookup}{1000000}
+      \nextgroupplot[title={mixed 70/30, $n=10^4$}]\cdsamdpanel{mixed}{10000}
+      \nextgroupplot[title={mixed 70/30, $n=10^5$}]\cdsamdpanel{mixed}{100000}
+      \nextgroupplot[title={mixed 70/30, $n=10^6$}]\cdsamdpanel{mixed}{1000000}
+    \end{groupplot}
+  \end{tikzpicture}\\[2pt]
+  \pgfplotslegendfromname{amdlegend}}
+  \caption{Measured speedup (markers; IQR from the $T$ point's quartiles) and the fitted Amdahl curve
+  $1/(f+(1-f)/T)$ for striped (blue) and rwlock (green), with the fitted $f$ from \cref{tab:amdahl}
+  (thin dashed lines, extended to $T=16$ as if the SMT siblings were cores). Data: \code{scaling.csv},
+  \code{amdahl.csv}.}\label{fig:amdahl}
+\end{figure}
+
+\begin{table}[tbp]
+  \centering\small
+  \caption{Amdahl fit and Karp--Flatt serial fractions for the striped table. $S_8$, $S_{16}$: measured
+  speedups; $f$: fitted serial fraction; $e(T)$: Karp--Flatt at $T$; $e_k(8)$, $8/k$: the same quantities
+  predicted from cycles per operation ($k=$ cycles/op at $T=8$ over $T=1$); pred$_{16}$: Amdahl
+  prediction for 16 cores. Coarse and rwlock rows are in \code{amdahl.csv}.}\label{tab:amdahl}
+  \IfDataExists{amdahl}{%
+    \cdsload{amdahl}\def\cdsRows{}%
+    \pgfplotsforeachungrouped \cdsR in {0,...,\cdsLast}{%
+      \cdsstr{workload}\tA\cdsstr{n}\tB\cdsstr{strategy}\tC
+      \cdsget[1]{mops_1t}\tD\cdsget[2]{s8}\tE\cdsget[2]{s16}\tF\cdsget[3]{f_fit}\tG
+      \cdsget[3]{kf2}\tH\cdsget[3]{kf4}\tI\cdsget[3]{kf8}\tJ\cdsget[1]{amdahl_pred16}\tK
+      \cdsget[3]{kfk8}\tL\cdsget[2]{spredk8}\tM
+      \edef\tCC{\tC}\ifx\tCC\cdsKeepStriped
+      \eappto\cdsRows{\expandonce\tA & \noexpand\cdsnlabel{\expandonce\tB} & \expandonce\tD &
+        \expandonce\tE & \expandonce\tF & \expandonce\tG & \expandonce\tH & \expandonce\tI & \expandonce\tJ &
+        \expandonce\tL & \expandonce\tM & \expandonce\tK\noexpand\\}\fi}%
+    \setlength{\tabcolsep}{3.6pt}\footnotesize
+    \begin{tabular}{@{}llrrrrrrrrrr@{}}
+      \toprule
+      Workload & $n$ & Mops/s (1T) & $S_8$ & $S_{16}$ & $f$ & $e(2)$ & $e(4)$ & $e(8)$ & $e_k(8)$ & $8/k$ & pred$_{16}$ \\
+      \midrule
+      \cdsRows
+      \bottomrule
+    \end{tabular}}
+\end{table}
+
+\textbf{Coarse locking is outside Amdahl's model.} With $S(T)<1$ the fit is pinned at $f=1$, and
+Karp--Flatt values above 1 (e.g.\ \csvq[1]{amdahl}{workload=mixed,strategy=coarse,n=10000}{kf8} at $T=8$)
+have no meaning as a fraction. Amdahl assumes the serial part keeps its single-thread cost. Here it
+becomes several times \emph{longer} as soon as it is contended (\cref{sec:counters}). The right model is
+a single queue whose service time grows with the number of cores the lock line must visit.
+
+\textbf{Striped locking: small fractions, ordered by memory behaviour.} The fitted serial fractions are
+\csvq[3]{amdahl}{workload=lookup,strategy=striped,n=1000000}{f_fit} for lookups at $10^6$,
+\csvq[3]{amdahl}{workload=lookup,strategy=striped,n=10000}{f_fit} at $10^4$, and up to
+\csvq[3]{amdahl}{workload=insert,strategy=striped,n=10000}{f_fit} for insert-only at $10^4$. That ordering
+matches the hypothesis: the more an operation's cost is local cache hits, the larger the share that
+coherence transfers can take. But there is no serial code in the striped table at all. No lock is held by
+more than one thread for long, and two operations wait for each other only on a stripe collision
+($\approx T/S$). The \enquote{serial fraction} is therefore not serial \emph{work}. It is the per-operation
+\emph{inflation} caused by lines moving between cores.
+
+\textbf{Karp--Flatt falls with $T$ (hypothesis refuted).} For every striped configuration with a cache-resident
+table, $e(T)$ is largest at $T=2$ and then falls (or, once, stays flat): lookups at $10^4$ give
+\csvq[3]{amdahl}{workload=lookup,strategy=striped,n=10000}{kf2},
+\csvq[3]{amdahl}{workload=lookup,strategy=striped,n=10000}{kf4} and
+\csvq[3]{amdahl}{workload=lookup,strategy=striped,n=10000}{kf8} at $T=2,4,8$. The counters explain why.
+The coherence cost is a \emph{step}, not a ramp: HITM per operation jumps from 0 at $T=1$ to its
+multi-thread value at $T=2$, and then hardly grows (\cref{fig:counters}), because a line is either local
+or not, and the number of cores that last touched it barely matters. A per-operation slowdown $k$ that is
+constant once $T\ge2$ gives $S(T)=T/k$ and $e(T)=(k-1)/(T-1)$, exactly the observed $1/(T-1)$-like decay.
+Measuring $k(T)$ directly as user-mode cycles per operation relative to $T=1$ reproduces it: for lookups
+at $10^4$ the implied values $(k-1)/(T-1)$ are
+\csvq[3]{amdahl}{workload=lookup,strategy=striped,n=10000}{kfk2},
+\csvq[3]{amdahl}{workload=lookup,strategy=striped,n=10000}{kfk4} and
+\csvq[3]{amdahl}{workload=lookup,strategy=striped,n=10000}{kfk8}. The model's $S_8=8/k$ is
+\csvq[2]{amdahl}{workload=lookup,strategy=striped,n=10000}{spredk8} against the measured
+\csvq[2]{amdahl}{workload=lookup,strategy=striped,n=10000}{s8}. Most of the remainder is the frequency loss from
+$T=1$ to $T=8$ (\csvq[2]{freq_summary}{what=T1}{ghz_median} to
+\csvq[2]{freq_summary}{what=T8}{ghz_median}\,GHz, \cref{sec:method}), which cycles per operation do
+not see. So the scalability limit of the striped table is one coherence step plus turbo, not a serial
+section.
+
+\textbf{Predictions for 16.} Amdahl with the fitted $f$ predicts
+\csvq[1]{amdahl}{workload=lookup,strategy=striped,n=1000000}{amdahl_pred16}$\times$ for 16 cores
+(lookup, $10^6$), while 16 SMT threads deliver
+\csvq[1]{amdahl}{workload=lookup,strategy=striped,n=1000000}{s16}$\times$. SMT is not 8 more cores. At
+$10^4$, however, the measured $S_{16}$ (\csvq[2]{amdahl}{workload=lookup,strategy=striped,n=10000}{s16})
+\emph{exceeds} the prediction (\csvq[2]{amdahl}{workload=lookup,strategy=striped,n=10000}{amdahl_pred16}),
+because the siblings hide exactly the coherence stalls that Amdahl's $f$ absorbed. Amdahl's Law is useful
+here as a one-number summary of how far a configuration is from linear, but taken literally as a serial
+section it misreads the mechanism in both directions.

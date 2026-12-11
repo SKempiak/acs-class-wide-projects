@@ -1,0 +1,85 @@
+% !TeX root = ../main.tex
+\section{Negative Cases and an AI-Resilience Bug}\label{sec:pitfall}
+\rubric{Analysis and insight}{25}{Negative/failure case; one concurrency bug, race or false-sharing issue AI-generated code could easily miss.}
+
+\subsection{Where the technique does not help}\label{sec:negative}
+\textbf{1.~Adding threads to a coarse lock makes the table slower, not just no faster.} This is the
+clearest negative result. Every coarse configuration loses throughput from $T=1$ to $T=2$, and $T=16$
+is the slowest point in every case. The insert-only table at $10^4$ goes from
+\csvq[1]{scaling}{workload=insert,strategy=coarse,n=10000,threads=1}{mops_median} to
+\csvq[1]{scaling}{workload=insert,strategy=coarse,n=10000,threads=16}{mops_median}\,Mops/s
+(\csvq[2]{amdahl}{workload=insert,strategy=coarse,n=10000}{s16}$\times$). A single thread with a plain
+mutex is \cdsratioq[1]{scaling}{workload=mixed,strategy=coarse,n=10000,threads=1}{mops_median}{scaling}{workload=mixed,strategy=coarse,n=10000,threads=16}{mops_median}$\times$
+faster than 16 threads sharing it (mixed, $10^4$). The reason is in \cref{sec:counters,sec:latency}:
+contention turns a $\approx$\qty{45}{\nano\second} operation into a series of cache-line transfers and
+\code{futex} sleeps.
+
+\textbf{2.~Striping does not help skewed hot keys.} At Zipf 1.2 the striped table at $T=8$ keeps only
+\csvq[2]{skew}{workload=mixed,strategy=striped,zipf=1.2,threads=8}{rel_uniform}$\times$ of its uniform
+throughput, and is barely faster than one thread on the same keys
+(\csvq[1]{skew}{workload=mixed,strategy=striped,zipf=1.2,threads=8}{mops_median} vs.\
+\csvq[1]{skew}{workload=mixed,strategy=striped,zipf=1.2,threads=1}{mops_median}\,Mops/s,
+\cref{sec:skew}). Lock striping spreads keys, but the bottleneck follows the accesses.
+
+\textbf{3.~Reader-writer locks are a pessimisation for this table.} With uniform keys they are at best
+within a few percent of mutexes and up to a quarter slower with writes (mixed $10^4$, $T=8$:
+\csvq[1]{scaling}{workload=mixed,strategy=rwlock,n=10000,threads=8}{mops_median} vs.\
+\csvq[1]{scaling}{workload=mixed,strategy=striped,n=10000,threads=8}{mops_median}\,Mops/s), and they cost
+\cdslossq[0]{scaling}{workload=mixed,strategy=rwlock,n=10000,threads=1}{mops_median}{scaling}{workload=mixed,strategy=striped,n=10000,threads=1}{mops_median}\,\%
+at one thread (mixed, $10^4$). Under write-skew they collapse to
+\csvq[1]{skew}{workload=mixed,strategy=rwlock,zipf=1.2,threads=8}{mops_median}\,Mops/s (from
+\csvq[1]{skew}{workload=mixed,strategy=rwlock,zipf=0,threads=8}{mops_median} uniform). The conventional
+\enquote{reads dominate, so use a rwlock} advice ignores that the read side still writes the lock word,
+and with short critical sections that write \emph{is} the cost.
+
+\textbf{4.~Insert-heavy work scales poorly even with striping.} Striped insert-only reaches only
+\csvq[2]{amdahl}{workload=insert,strategy=striped,n=10000}{s8}$\times$ at $T=8$ ($n=10^4$), and at
+$T=2$ it is \emph{slower} than one thread
+(\csvq[2]{scaling}{workload=insert,strategy=striped,n=10000,threads=2}{speedup_self}$\times$). Every insert
+writes a bucket head whose cache line it shares with seven buckets of other stripes; we attribute much of
+the loss to this false sharing in the bucket array, which lock padding cannot touch (\cref{sec:scaling}),
+but did not test a bucket-line-aligned mapping.
+
+\subsection{AI-resilience checkpoint: a correct-looking insert, and a test that cannot see the bug}
+\textbf{The bug.} A common way to write \enquote{insert if absent} is to reuse the existing, correctly
+locked \code{find}, and only then lock again to link the new node:
+\begin{lstlisting}[style=excerpt,language=C]
+if (ht_find(t, k, NULL)) { update(t, k, v); return 0; }   /* locked lookup, lock released   */
+node *n = alloc(k, v);                                     /* <-- another thread may insert k */
+lock(stripe(k)); n->next = head(k); head(k) = n; unlock(stripe(k)); return 1;
+\end{lstlisting}
+Every shared access in it is protected by the right lock, and it is correct with one thread. It is the
+atomicity violation that dominates real-world non-deadlock concurrency bugs \cite{lu2008learning}, and it
+is easy for generated code to produce, because each half looks like the locked operations around it.
+\code{-DBUG_CHECK_THEN_ACT} builds exactly this variant (\code{src/ht.c}). A second plausible bug,
+\code{-DBUG_UNLOCKED_SIZE}, keeps one plain \code{size_t} that each stripe updates \emph{under its own lock}.
+That is correct for the coarse table, but it silently loses updates once there are many stripes, because
+two different locks do not exclude each other.
+
+\textbf{What catches what (measured, \cref{tab:tsan,tab:cta}).}
+\begin{itemize}[nosep]
+  \item ThreadSanitizer flags the size counter, because it is a genuine data race. It reports
+        \emph{nothing} for the check-then-act insert in any run, because there is no data race to
+        report: TSan checks happens-before on individual accesses, not atomicity
+        \cite{serebryany2009tsan}. A clean TSan run is therefore not evidence of a correct concurrent
+        data structure.
+  \item Our first stress test also missed it, and that test was itself AI-written. It logged every
+        successful insert and erase per key and checked, at the end, that
+        $\#\text{inserts}-\#\text{erases}\in\{0,1\}$ equals the key's presence. With duplicates, the table
+        behaves like a multiset: the second \enquote{new} insert creates a second copy, and the next
+        erase removes one copy and reports success, so the counts still balance. The duplicate is
+        \emph{repaired} long before the end. Even with 200 quiescent checkpoints in the run, the
+        random-mix \code{overlap} test caught the bug in only
+        \csvq{cta_detection}{test=overlap,threads=8}{caught} of 20 runs at $T=8$ and
+        \csvq{cta_detection}{test=overlap,threads=16}{caught} of 20 at $T=16$.
+  \item The targeted \code{insrace} test removes the repair path: every thread inserts the same keys at
+        the same time, with no erases, and every key must be reported \enquote{new} exactly once. It caught
+        the bug in \csvq{cta_detection}{test=insrace,threads=8,rounds_or_ops=50}{caught}/20 runs with 8
+        threads and 50 rounds, and in \csvq{cta_detection}{test=insrace,threads=16,rounds_or_ops=500}{caught}/20
+        with 16 threads and 500 rounds. The correct build never failed
+        (\csvq{cta_detection}{test=insrace,threads=16,rounds_or_ops=500}{correct_build_failures}/20).
+\end{itemize}
+\textbf{Lesson.} For a concurrent container, the test must target the \emph{interleavings that can break
+an invariant}, and must check before later operations can mask the damage. Race detectors and
+final-state checks each give a false sense of safety on their own. The fix for the bug itself is the
+production \code{ht_insert}: look up and link inside one critical section.

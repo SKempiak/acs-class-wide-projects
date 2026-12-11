@@ -1,0 +1,9 @@
+test,threads,rounds_or_ops,trials,caught,correct_build_failures
+insrace,4,50,20,16,0
+insrace,4,500,20,20,0
+insrace,8,50,20,20,0
+insrace,8,500,20,20,0
+insrace,16,50,20,16,0
+insrace,16,500,20,20,0
+overlap,8,200000,20,3,0
+overlap,16,200000,20,2,0

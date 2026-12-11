@@ -1,0 +1,4 @@
+PASS seq      strategy=rwlock  S=16    pad=64  alloc=malloc  ops=20000 final_size=1993
+PASS disjoint strategy=rwlock  S=16    pad=64  alloc=malloc  T=4 ops/thread=20000 final_size=4095
+PASS overlap  strategy=rwlock  S=16    pad=64  alloc=malloc  T=4 keys=64 ops/thread=20000 epochs=200 successful_writes=26694 size_reads=153609
+PASS insrace  strategy=rwlock  S=16    pad=64  alloc=malloc  T=4 keys=1024 rounds=50

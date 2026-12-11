@@ -1,0 +1,9 @@
+experiment,raw_dir
+falseshare,falseshare/20261210-200834
+knobs,knobs/20261210-210238
+scaling_erase,scaling_erase/20261210-201951
+scaling_insert,scaling_insert/20261210-203428
+scaling_lookup,scaling_lookup/20261210-195317
+scaling_mixed,scaling_mixed/20261210-200636 + scaling_mixed/20261210-210709
+skew,skew/20261210-205453
+stripes,stripes/20261210-204057

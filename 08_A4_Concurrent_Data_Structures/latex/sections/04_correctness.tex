@@ -1,0 +1,133 @@
+% !TeX root = ../main.tex
+\section{Correctness, Stress Tests and Race Detection}\label{sec:correctness}
+\rubric{Correctness and implementation}{25}{Operations correct under concurrency (with \cref{sec:design}).}
+\rubric{Stress/race/false-sharing tests}{20}{Randomized stress tests against a sequential reference, race
+detection (TSan), false sharing in \cref{sec:false-sharing}.}
+
+\begin{hypothesis}
+  The table takes exactly one lock per operation and never reads a chain without it, so every
+  strategy should pass all functional and stress tests, and ThreadSanitizer should report nothing.
+  The two deliberately buggy builds should behave differently. \code{-DBUG_UNLOCKED_SIZE} is a
+  \emph{data race} (a plain counter written under different stripe locks), so TSan should flag it.
+  \code{-DBUG_CHECK_THEN_ACT} is an \emph{atomicity violation} whose individual accesses are all
+  correctly locked, so TSan, which detects only data races \cite{serebryany2009tsan}, should stay
+  silent. Only an invariant-checking stress test can catch it.
+\end{hypothesis}
+
+\subsection{Tests}
+\code{src/htstress.c} implements four tests. Each ends with \code{ht_check()} (I1--I3) and
+\code{ht_size()} $=$ node count.
+\begin{description}[style=nextline,nosep]
+  \item[\code{seq}] One thread, random insert/find/erase over 4096 keys, compared after every
+        operation with a sequential reference (flat presence/value arrays): return codes, found
+        values and \code{ht_size()}. It uses $B=1000$ (not a power of two).
+  \item[\code{disjoint}] $T$ threads; thread $t$ owns the keys $k\equiv t \pmod T$, which share buckets
+        and stripes with other threads' keys. Each thread checks every result against its own sequential
+        reference, so the final table must equal the union of the references exactly
+        (a deterministic final state).
+  \item[\code{overlap}] $T$ threads hammer 64 shared keys (heavily contended stripes) while a reader
+        calls \code{ht_size()} in a loop. Each thread logs, per key, its successful new-key inserts and its
+        successful erases. Per-key linearizability means a key's history alternates insert, erase,
+        insert, \dots{} from \enquote{absent}, so at each of 200 quiescent checkpoints (barrier; full
+        check) $\sum\text{inserts}-\sum\text{erases}$ must be 0 or 1 and equal the key's presence. Found
+        values must carry their own key (no misrouted or torn value). The final value of every key must
+        have been written by an insert of that key.
+  \item[\code{insrace}] All $T$ threads insert the \emph{same} 1024 keys in the same order at the same
+        time, with no erases, for 50 rounds. Exactly one insert per key may report \enquote{new}, and
+        each key must be present once. This is the targeted test for check-then-act bugs
+        (\cref{sec:pitfall}).
+\end{description}
+\code{make test} (\code{scripts/validate.sh}) runs these for coarse, striped with
+$S\in\{1,16,1024\}\times$ padding $\{0,64,128\}$, and rwlock with $S\in\{16,1024\}$. Each
+configuration runs with both allocators, plus a larger key range, the global size counter, and
+16 threads on 2 CPUs (preemption inside critical sections). It also checks
+\code{htbench}'s end-of-run invariant check for every workload and strategy.
+\code{make asan} runs the stress tests under AddressSanitizer and UBSan with the \code{malloc}
+allocator, so a use-after-free of an erased node would be reported. \code{make tsan} runs them
+under ThreadSanitizer for every strategy and both allocators, then runs the bug builds. All tests ran
+on the development CPUs 0/10 (two SMT siblings), so with $T>2$ threads are also preempted.
+
+\begin{table}[tbp]
+  \centering\small
+  \caption{Test-suite results (\code{data/processed/test_summary.csv}; raw logs under
+  \code{data/raw/validate/} and \code{data/raw/tsan/}). \code{make tsan} counts cases whose outcome
+  matched its stated expectation, including the expected failures of the bug builds.}\label{tab:tests}
+  \IfDataExists{test_summary}{%
+  \begin{tabular}{@{}lrr@{}}
+    \toprule
+    Suite & Passed & Failed \\
+    \midrule
+    \code{make test} (functional + stress, all strategies) & \csvq{test_summary}{suite=make_test}{passed} & \csvq{test_summary}{suite=make_test}{failed} \\
+    \code{make asan} (ASan + UBSan stress tests)          & \csvq{test_summary}{suite=make_asan}{passed} & \csvq{test_summary}{suite=make_asan}{failed} \\
+    \code{make tsan} (cases as expected / unexpected)      & \csvq{test_summary}{suite=make_tsan}{passed} & \csvq{test_summary}{suite=make_tsan}{failed} \\
+    \bottomrule
+  \end{tabular}}
+\end{table}
+
+\begin{table}[tbp]
+  \centering\small
+  \caption{ThreadSanitizer results (\code{tsan_summary.csv}). \enquote{Races} is the number of TSan data-race
+  reports; \enquote{stress} the htstress PASS/FAIL lines. Not listed: the 9 correct-build cases
+  (coarse; striped with $S=16$ packed, $S=64$ and 1024 padded; rwlock; pool and \code{malloc}; $T=4$), which all
+  report 0 races and pass, as expected (rows \code{case=correct} in the CSV). TSan flags the racy size counter but is blind to the check-then-act bug, which only the
+  targeted stress test catches.}\label{tab:tsan}
+  \IfDataExists{tsan_summary}{%
+    \cdsload{tsan_summary}\def\cdsRows{}%
+    \pgfplotsforeachungrouped \cdsR in {0,...,\cdsLast}{%
+      \cdsstr{case}\tA\cdsstr{build}\tB\cdsstr{strategy}\tC\cdsstr{stripes}\tD\cdsstr{alloc}\tE
+      \cdsstr{threads}\tF\cdsstr{tsan_races}\tG\cdsstr{stress_pass}\tH\cdsstr{stress_fail}\tI
+      \cdsstr{expected}\tJ\cdsstr{verdict}\tK
+      \edef\tAA{\tA}\ifx\tAA\cdsKeepCorrect\else
+      \eappto\cdsRows{\noexpand\code{\expandonce\tB} & \expandonce\tC & \expandonce\tD & \expandonce\tE &
+        \expandonce\tF & \expandonce\tG & \expandonce\tH/\expandonce\tI & \noexpand\code{\expandonce\tJ} &
+        \noexpand\code{\expandonce\tK}\noexpand\\}\fi}%
+    \setlength{\tabcolsep}{3.5pt}\footnotesize
+    \begin{tabular}{@{}llrlrrrll@{}}
+      \toprule
+      Build & Strategy & $S$ & Alloc & $T$ & Races & Stress P/F & Expected & Verdict \\
+      \midrule
+      \cdsRows
+      \bottomrule
+    \end{tabular}}
+\end{table}
+
+\subsection{Results}
+All functional and stress tests pass for every strategy, stripe count, padding and allocator
+(\cref{tab:tests}), and the ASan build reports no memory error. Under TSan the correct table is clean
+in all \csvq{test_summary}{suite=make_tsan}{passed} cases that expect it, including the lock-free
+\code{ht_size()} reader, whose per-stripe counts are relaxed atomics (\cref{tab:tsan}).
+
+\textbf{The racy size counter} (\code{-DBUG_UNLOCKED_SIZE}): each stripe increments one shared plain
+\code{size_t} \emph{under its own stripe lock}. That is correct with one lock and a lost-update race
+with many, and TSan reports it. It also reports it for the coarse build, because \code{ht_size()} reads the
+plain counter without the lock. Without TSan, the stress invariant (\code{ht_size()} $=$ node count)
+catches the striped variant from its lost updates, but not the coarse one, whose race exists only on
+the read side.
+
+\textbf{The check-then-act insert} (\code{-DBUG_CHECK_THEN_ACT}) produces duplicate keys, yet TSan stays
+silent in every run, as hypothesised: each access is protected by the right lock, so there is no data
+race to report. \Cref{tab:cta} shows how often each stress test catches it in 20 independent trials
+(without TSan). The targeted \code{insrace} test catches it in most or all trials, and the correct
+build never fails. The random-mix \code{overlap} test catches it only rarely, even with 200
+checkpoints. \Cref{sec:pitfall} explains why and discusses it as the AI-resilience case.
+
+\begin{table}[tbp]
+  \centering\small
+  \caption{Detection rate of the check-then-act bug without TSan: trials (out of 20, different seeds)
+  in which the stress test reported a failure, on CPUs 0/10 (\code{cta_detection.csv}). The correct
+  build was run with the same seeds.}\label{tab:cta}
+  \IfDataExists{cta_detection}{%
+    \cdsload{cta_detection}\def\cdsRows{}%
+    \pgfplotsforeachungrouped \cdsR in {0,...,\cdsLast}{%
+      \cdsstr{test}\tA\cdsstr{threads}\tB\cdsstr{rounds_or_ops}\tC\cdsstr{caught}\tD\cdsstr{trials}\tE
+      \cdsstr{correct_build_failures}\tF
+      \eappto\cdsRows{\noexpand\code{\expandonce\tA} & \expandonce\tB & \expandonce\tC & \expandonce\tD/\expandonce\tE &
+        \expandonce\tF/\expandonce\tE\noexpand\\}}%
+    \begin{tabular}{@{}lrrrr@{}}
+      \toprule
+      Test & $T$ & Rounds / ops per thread & Bug caught & Correct build failed \\
+      \midrule
+      \cdsRows
+      \bottomrule
+    \end{tabular}}
+\end{table}

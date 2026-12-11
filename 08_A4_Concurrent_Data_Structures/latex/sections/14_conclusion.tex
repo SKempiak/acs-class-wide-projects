@@ -1,0 +1,24 @@
+% !TeX root = ../main.tex
+\section{Conclusion}\label{sec:conclusion}
+\begin{itemize}[nosep]
+  \item \textbf{A global lock is worse than no parallelism.} For every workload and size, a coarse table
+        with two or more threads is slower than with one. Lock and data lines that move between cores
+        make the serial section several times longer than the uncontended operation.
+  \item \textbf{Lock striping fixes contention, but not coherence.} With 1024 stripes, waiting is rare,
+        but almost every operation still fetches a lock line from another core. That one step, not a
+        serial section, limits cache-resident speedup to
+        $\approx$\csvq[0]{amdahl}{workload=lookup,strategy=striped,n=10000}{s8}$\times$ on 8 cores. DRAM-bound
+        tables hide it and scale to \csvq[1]{amdahl}{workload=lookup,strategy=striped,n=1000000}{s8}$\times$.
+  \item \textbf{Amdahl's Law is a summary, not an explanation.} Coarse locking falls outside it (speedups
+        below 1), and for striping the Karp--Flatt fraction falls with $T$. A constant per-operation
+        inflation $k$ ($S=T/k$), measured from cycle counters, explains both the striped speedups and
+        the shape of $e(T)$.
+  \item \textbf{Padding needs care, and microbenchmarks can mislead.} Packed counters were up to
+        \csvq[0]{falseshare}{op=atomic,placement=cores8,layout=packed}{slowdown_vs_pad64}$\times$ slower, and
+        \qty{64}{\byte} padding was enough for them. Inside the table, \qty{128}{\byte} lock slots were faster,
+        and false sharing on bucket heads (which padding locks cannot fix) most likely limits insert scaling.
+  \item \textbf{Testing concurrent code needs targeted tests.} ThreadSanitizer found the data race but was
+        silent on the check-then-act insert. A randomised stress test, even with checkpoints, caught it in
+        a minority of runs. A test built to expose the duplicate catches it in essentially every run.
+\end{itemize}
+Next steps would be a bucket-line-aligned stripe mapping, optimistic (seqlock) reads, and resizing.

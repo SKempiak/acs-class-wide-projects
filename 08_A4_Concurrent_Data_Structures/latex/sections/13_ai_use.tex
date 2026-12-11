@@ -1,0 +1,61 @@
+% !TeX root = ../main.tex
+\section{AI-Use Note}\label{sec:ai-use}
+\rubric{Report and AI-use quality}{15}{Honest AI-use note: what AI helped with, what was independently tested or modified.}
+
+Summarised from \code{AI_NOTES.md} in the project folder, a log the AI agent kept while it worked.
+
+\begin{description}[style=nextline]
+  \item[Who did what] This project was produced by AI agents under the student's supervision. An
+        orchestrating Claude Code session (Claude Opus~5.5) wrote the two prompt files in
+        \cref{app:prompts} and reviews the results. A Claude Opus~5.5 \emph{sub-agent}, dispatched by
+        the orchestrator, wrote all of the code (\code{ht.c}, the three programs, the scripts), ran the
+        tests and every timed experiment on the machine of \cref{tab:environment}, and drafted this
+        report. The student reviews the work and submits it. The hypotheses were written into
+        \code{AI_NOTES.md}, with a timestamp, before the first timed run.
+  \item[What was independently tested] \enquote{Independently} here means \emph{by measurement}, not by a
+        second person. Every claim about correctness rests on the test suites of \cref{sec:correctness}
+        (sequential reference, partitioned and overlapping stress tests with per-key logs, TSan, ASan),
+        and every number in the text is read from a processed CSV at compile time. Where the AI's
+        prediction disagreed with the data, the data won, and the hypothesis boxes say so.
+  \item[Mistakes caught and corrected] In the order they happened:
+        \begin{enumerate}[nosep]
+          \item \emph{All perf counters read \code{NA}} in the first benchmark run: \code{pc_close()} cleared
+                the \enquote{counters valid} flag, and each worker closed its counters before the main thread
+                aggregated them. Fixed before any timed run.
+          \item \emph{The AI-written stress test missed the AI-relevant bug.} The first \code{overlap} test checked
+                the per-key insert/erase balance only on the final state, and it passed the deliberately broken
+                check-then-act build in every configuration tried. A duplicate key is later
+                \enquote{repaired} by an erase that removes one copy, so the final state is consistent
+                (\cref{sec:pitfall}). Adding 200 quiescent checkpoints raised detection only to a few runs in
+                20. A targeted test (\code{insrace}) catches it in nearly every run.
+          \item \emph{A test script that could not fail.} The detection-rate loop in \code{tsan.sh} first
+                reported 0/20 everywhere: under \code{set -o pipefail},
+                \code{prog | grep -q FAIL \&\& n++} took the failing program's exit status, so the
+                increment never ran. Caught because it contradicted a manual run (9--20/20).
+          \item \emph{Too-short runs.} The first false-sharing run (\num{5e6} increments, $\approx$\qty{20}{\milli\second})
+                gave a bimodal pad128 point; the experiment was re-run with \num{2e7} increments. The
+                first run is kept in \code{data/raw/falseshare/} as superseded.
+          \item \emph{An unexplained slowdown became a finding.} Packed plain counters on an SMT pair were
+                \csvq[1]{falseshare}{op=plain,placement=smt2,layout=packed}{slowdown_vs_pad64}$\times$ slower with zero HITM and zero RFO, so the coherence explanation the AI had
+                in mind could not be right. A memory-ordering machine-clear counter was added and confirmed
+                the actual mechanism (\cref{sec:false-sharing}).
+          \item \emph{Process slip.} The AI rebuilt the binaries while the timed chain was paused between two
+                experiments. No run used a mixed binary (timestamps checked, and every run's
+                \code{build.txt} records the source hash), but from then on nothing was rebuilt during
+                timed runs.
+          \item \emph{A bimodal point was re-measured, not dropped.} Striped mixed at $10^6$, $T=8$ came out
+                bimodal; \code{scaling_mixed} was run a second time with a new seed and both runs are pooled
+                (\cref{sec:method,sec:limitations}).
+          \item \emph{Drafting errors caught against the sources.} The first abstract named the wrong CPU
+                model, written from memory instead of from the environment file. A sentence claimed that the
+                latency-sampling differences at $T=8$ lay within overlapping IQRs, which the CSV contradicted.
+                A percentage macro would have printed negative \enquote{costs}. All were fixed before the
+                final build.
+          \item \emph{Hypotheses refuted by the data} are reported as such in the analysis after each
+                hypothesis box (e.g.\ Karp--Flatt falling with $T$, SMT helping at $10^4$, \qty{128}{\byte}
+                padding mattering inside the table), and the counter anomaly is in \cref{sec:limitations}.
+        \end{enumerate}
+  \item[What the AI could not do] It had no root, so it could not fix the CPU frequency or disable turbo
+        or SMT, and it measured on a machine shared with three other agents (\cref{sec:method}). The
+        optional GPU extension was skipped because there is no CUDA toolkit.
+\end{description}
