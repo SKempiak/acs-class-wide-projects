@@ -1,0 +1,99 @@
+% !TeX root = ../main.tex
+\section{Working-Set Transitions}\label{sec:workingset}
+\rubric{Break-even and roofline analysis / experimental design}{45 / 35}{Size sweep across cache levels;
+memory-bound behaviour; cache explanations with counters.}
+
+\begin{hypothesis}
+  Dense GEMM's working set is $12n^2$ bytes. The naive $i$-$k$-$j$ loop reads all of $B$ ($4n^2$\,B) per row of
+  $C$, so its speed should follow the level holding $B$: high while $B$ fits L2 ($n\lesssim 256$), lower in L3,
+  lower again past L3 ($n\approx2048$), with L3 misses per FLOP rising in step. The tiled kernel should stay
+  flat (within $\sim$20\,\%) with orders of magnitude fewer misses. CSR at 1\,\% should lose throughput when $B$
+  leaves L2 and again past L3, and suffer from per-row overhead at small $n$ ($<$1 nonzero per row for $n<100$).
+\end{hypothesis}
+
+\begin{knobs}
+  Fixed  & 1 thread (core 1); square $n=M=N=K$; repeated calls ($\ge$\qty{50}{\milli\second} per repetition, so
+           data that fits stays cache-warm); counters on the master thread around the timed loop \\
+  Varied & $n \in \{48, 64, 96, 128, 192, 256, 384, 512, 768, 1024, 1536, 2048, 3072, 4096\}$; dense naive SIMD
+           ($n\le 2048$, the larger sizes take minutes), dense tiled, CSR SIMD tile 64 at $d=1\,\%$ \\
+  Script & \code{scripts/run.sh working_set} \\
+\end{knobs}
+
+\pgfplotsset{wsplot/.style={acs, log basis x=2, xlabel={working set (bytes)}, height=0.66\linewidth,
+  legend style={font=\scriptsize}}}
+\newcommand{\cachelines}{\acsvline{32768}{L1d 32\,KiB}\acsvline{262144}{L2 256\,KiB}\acsvline{20971520}{L3 20\,MiB}}
+\begin{figure}[tbp]
+  \centering
+  \IfDataExists{working_set}{%
+  \begin{subfigure}[t]{0.49\linewidth}
+    \begin{tikzpicture}
+      \begin{axis}[xmode=log, wsplot, ymode=log, ylabel={useful GFLOP/s}, legend style={at={(0.5,-0.3)}, anchor=north, legend columns=2}]
+        \addplot+[mark=*, iqr bars] table[x=ws_bytes, y=gflops_median, iqr of=gflops, only if={kernel}{dense-tiled}] {data/working_set.csv}; \addlegendentry{dense tiled}
+        \addplot+[mark=square*, iqr bars] table[x=ws_bytes, y=gflops_median, iqr of=gflops, only if={kernel}{dense-simd}] {data/working_set.csv}; \addlegendentry{dense naive SIMD}
+        \addplot+[mark=triangle*, iqr bars] table[x=ws_bytes, y=gflops_median, iqr of=gflops, only if={kernel}{csr-simd}] {data/working_set.csv}; \addlegendentry{CSR SIMD, 1\,\%}
+        \cachelines
+      \end{axis}
+    \end{tikzpicture}
+    \caption{Throughput.}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.49\linewidth}
+    \begin{tikzpicture}
+      \begin{axis}[xmode=log, wsplot, ymode=log, ylabel={L3 misses per 1000 FLOP}]
+        \addplot+[mark=*] table[x=ws_bytes, y=llc_miss_per_kflop, only if={kernel}{dense-tiled}] {data/working_set.csv};
+        \addplot+[mark=square*] table[x=ws_bytes, y=llc_miss_per_kflop, only if={kernel}{dense-simd}] {data/working_set.csv};
+        \addplot+[mark=triangle*] table[x=ws_bytes, y=llc_miss_per_kflop, only if={kernel}{csr-simd}] {data/working_set.csv};
+        \cachelines
+      \end{axis}
+    \end{tikzpicture}
+    \caption{L3 misses (\code{LONGEST_LAT_CACHE.MISS}, user space).}
+  \end{subfigure}}
+  \caption{Working-set sweep, one thread (medians of 5, IQR bars). Working set: $12n^2$\,B for dense;
+  CSR arrays $+$ $B$ $+$ $C$ for CSR. Dashed lines: per-core L1d and L2, shared L3. Legend applies to both panels.}\label{fig:workingset}
+\end{figure}
+
+\newcommand{\ws}[4][1]{\csvq[#1]{working_set}{kernel=#2,n=#3}{#4}}
+\paragraph{Result: naive SIMD follows the cache hierarchy (confirmed).} The naive kernel peaks at
+\ws{dense-simd}{128}{gflops_median}\gflops{} at $n=128$ ($B$ is \qty{64}{\kibi\byte}, L2-resident), falls to
+\ws{dense-simd}{256}{gflops_median}\gflops{} at $n=256$ and settles at
+\ws{dense-simd}{1024}{gflops_median}--\ws{dense-simd}{512}{gflops_median}\gflops{} for $n=384$--1024, where $B$
+lives in L3. The counters show the L2 step directly: L3 references (= L2 misses) rise from
+\ws[2]{dense-simd}{128}{llc_ref_per_kflop} to \ws{dense-simd}{384}{llc_ref_per_kflop} per 1000 FLOP between
+$n=128$ and $n=384$, while L3 misses stay below 0.1 per kFLOP. Once the dense working set ($12n^2$\,B) exceeds
+the 20\,MiB L3, at $n=1536$ (\qty{27}{\mebi\byte}), misses rise to \ws[2]{dense-simd}{1536}{llc_miss_per_kflop}
+and then \ws[2]{dense-simd}{2048}{llc_miss_per_kflop} per kFLOP ($n=2048$) and throughput drops to
+\ws{dense-simd}{1536}{gflops_median} and \ws{dense-simd}{2048}{gflops_median}\gflops{}, a
+\csvget\wsA{working_set}{kernel=dense-simd,n=128}{gflops_median}\csvget\wsB{working_set}{kernel=dense-simd,n=2048}{gflops_median}\aratio{\wsA}{\wsB}$\times$
+fall from the L2 peak, at an essentially unchanged effective clock (\ws[2]{dense-simd}{2048}{ghz_median} vs.\
+\ws[2]{dense-simd}{128}{ghz_median}\,GHz). The L3 step came one size earlier than our $B$-only estimate because
+$A$ and $C$ compete for the same L3.
+
+\paragraph{Tiled kernel: flat (confirmed).} From $n=192$ to 3072 the tiled kernel stays between
+\ws{dense-tiled}{192}{gflops_median} and \ws{dense-tiled}{768}{gflops_median}\gflops{}
+(\ws{dense-tiled}{192}{flop_per_cycle}--\ws{dense-tiled}{768}{flop_per_cycle} FLOP/cycle), and even at
+$n=4096$ (\qty{192}{\mebi\byte}) it delivers \ws{dense-tiled}{4096}{gflops_median}\gflops{} with
+\ws[2]{dense-tiled}{4096}{llc_miss_per_kflop} L3 misses per kFLOP, against
+\ws[2]{dense-simd}{2048}{llc_miss_per_kflop} for the naive kernel at half the size. Below $n=128$ it is slower
+(\ws{dense-tiled}{48}{gflops_median}\gflops{} at $n=48$) because packing and the $6\times16$ edge handling are
+not amortized over so few FLOPs; that is overhead, not the memory system.
+
+\paragraph{CSR: overhead-bound when small, L3-bound when large (partly refuted).} CSR at 1\,\% did \emph{not}
+lose throughput when $B$ left L2. It \emph{gained}, from \ws{csr-simd}{48}{gflops_median}\gflops{} ($n=48$,
+under one nonzero per row) to \ws{csr-simd}{1024}{gflops_median}\gflops{} at $n=1024$, even though its L3
+references grew from \ws[2]{csr-simd}{96}{llc_ref_per_kflop} to \ws{csr-simd}{256}{llc_ref_per_kflop} per kFLOP
+between $n=96$ and $n=256$: at small $n$ the per-row and per-tile loop overhead dominates, not data movement.
+The predicted loss past L3 is there. With $B$ at \qty{36}{\mebi\byte} ($n=3072$), L3 misses jump to
+\ws{csr-simd}{3072}{llc_miss_per_kflop} per kFLOP and throughput halves to
+\ws{csr-simd}{3072}{gflops_median}\gflops{} (\ws{csr-simd}{4096}{gflops_median} at $n=4096$). Between
+$n=1536$ and 2048 (working set 18 and 32\,MiB) throughput only moves from \ws{csr-simd}{1536}{gflops_median} to
+\ws{csr-simd}{2048}{gflops_median}\gflops{}: each row touches a small random subset of $B$, and the rows it
+reads are sequential, so the hardware prefetcher hides part of the misses.
+
+\paragraph{Cross-check with \code{perf stat}.} To validate the in-process counters, the dense kernels at
+$n=512$ and 2048 were re-run under \code{perf stat -e cycles:u,instructions:u,LLC-loads:u,LLC-load-misses:u}
+(4 events, no multiplexing; \code{perf_*.txt} in the working-set run; file \code{data/perf_check.csv}).
+Whole-process instructions per call are
+\csvq[3]{perf_check}{kernel=dense-simd,n=2048}{instr_ratio}$\times$ (naive) and
+\csvq[3]{perf_check}{kernel=dense-tiled,n=2048}{instr_ratio}$\times$ (tiled) the in-process count at $n=2048$
+(the excess is setup). The generic \code{LLC-loads} event counts demand loads only and is 3.6--10$\times$ lower
+than \code{LONGEST_LAT_CACHE.REFERENCE}; both agree on the ordering (naive $\gg$ tiled).
+

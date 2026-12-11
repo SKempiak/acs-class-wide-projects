@@ -1,0 +1,25 @@
+% !TeX root = ../main.tex
+\section{Introduction}\label{sec:intro}
+\rubric{Report quality}{30}{Clear plots, concise conclusions, limitations and practical
+recommendations.}
+
+Dense GEMM performs $2MNK$ floating-point operations on $O(MK + KN + MN)$ data, so a blocked kernel
+reuses each loaded element many times and runs near the core's FMA peak. Sparse--dense multiplication
+($C = A_\text{sparse}B$, SpMM) skips the zeros of $A$: it performs only $2\,\mathrm{nnz}\,N$ operations,
+but each nonzero needs its index and touches a whole row of $B$, so it does little arithmetic per byte
+and is usually limited by memory bandwidth. Sparse therefore wins only when the density $d=\mathrm{nnz}/(MK)$
+is low enough that the saved work outweighs the lower efficiency per useful FLOP. This report measures
+where that cross-over lies on a 10-core Comet Lake desktop, how SIMD and threading move it, and why,
+using arithmetic intensity, cache counters and a roofline built from measured roofs
+\cite{williams2009roofline}.
+
+We implement (\cref{sec:impl}) a scalar, a SIMD and a cache-blocked SIMD dense GEMM, our own CSR-SpMM
+kernel (scalar, SIMD with a register tile over $N$, and a column-major-$B$ variant), a parallel dense$\to$CSR
+conversion with a validator, seeded generators for uniform, power-law and banded sparsity, and FMA and
+STREAM-like probes for the roofline. \Cref{sec:correctness} validates all of it. The experiments are:
+scalar/SIMD baselines (\cref{sec:baselines}); the SIMD$\times$threading decomposition and static vs.\ dynamic
+scheduling (\cref{sec:scaling}); the density break-even, the core result (\cref{sec:breakeven}); working-set
+transitions (\cref{sec:workingset}); the roofline (\cref{sec:roofline}); conversion amortization
+(\cref{sec:conversion}); and an AI-resilience checkpoint in which an \enquote{optimized}, vectorized
+column-major SpMM loses badly (\cref{sec:pitfall}). The optional GPU extension was not possible: the host has
+an RTX~3070 but no CUDA toolkit (\code{nvcc} is not installed), so there is no GPU comparison.

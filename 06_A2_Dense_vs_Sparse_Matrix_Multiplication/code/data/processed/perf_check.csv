@@ -1,0 +1,5 @@
+kernel,n,calls,perf_instr_per_call,inproc_instr,instr_ratio,perf_llc_loads_per_call,inproc_llc_ref,perf_llc_load_misses_per_call,inproc_llc_miss
+dense-simd,2048,2,6.58425e+09,6.48868e+09,1.01473,2.46608e+08,1.01191e+09,2.78842e+07,7.63545e+07
+dense-simd,512,6,1.05743e+08,1.03625e+08,1.02044,4.40158e+06,1.56779e+07,444.167,5594.6
+dense-tiled,2048,2,2.02858e+09,1.933e+09,1.04944,3.1672e+06,2.3448e+07,889548,3.70656e+06
+dense-tiled,512,19,3.16564e+07,3.09876e+07,1.02158,58106.7,588952,664.421,389.667

@@ -1,0 +1,43 @@
+% !TeX root = ../main.tex
+\section{AI-Use Note}\label{sec:ai-use}
+\rubric{Reproducibility and AI-use}{20}{AI-use note: what AI helped with, what was independently tested
+or modified.}
+
+\paragraph{Who did what.} An orchestrating Claude Code session (Claude Opus~5.5) wrote the brief and the
+project prompt (\cref{app:prompts}) and reviews the results. A Claude Opus~5.5 \emph{sub-agent} dispatched by it
+wrote all code in \code{code/} (kernels, conversion, validator, generators, benchmark and probe drivers with the
+counter group, test suite, \code{run.sh}, \code{process.py}), ran every timed experiment under the shared lock,
+and drafted this report. The student reviews code, data and text and submits. No number in the report was typed
+by hand: values are read from the processed CSVs at compile time. The AI did not run anything on a GPU (no CUDA
+toolkit) and had no root, so no fixed clock or kernel-mode counters (\cref{sec:anomalies}).
+
+\paragraph{Tested independently of the AI's own claims.} Every kernel against a double reference with a
+derived bound, bitwise invariance over 1--9 threads and schedules, dense vs.\ sparse agreement, validator
+corruption tests, sanitizers (\cref{sec:correctness}); a 64-entry self-check in every timed process;
+\code{make check-scalar} inspects the disassembly instead of trusting compiler flags; pinning is checked from the
+recorded CPU of every thread, THP from \code{smaps_rollup}.
+
+\paragraph{Mistakes caught and corrected} (details and how each was caught: \code{AI_NOTES.md}).
+\begin{enumerate}[nosep]
+  \item The power-law skew test demanded \enquote{longest row $>10\times$ mean}, impossible with rows capped at
+        $K$; the test, not the generator, was wrong.
+  \item The first STREAM read kernel reduced into one \code{double} (a dependent add chain, i.e.\ adder latency,
+        not bandwidth); replaced by a 4-accumulator AVX loop before any timed run.
+  \item TSan hung (9 threads on 2 CPUs) and reported libgomp false positives; the control program was added to
+        show that, and the TSan step reduced to a short kernel-only run.
+  \item The default \code{OMP_PLACES} in \code{run.sh} was malformed (\verb|${X:-{1},...}| ends at the first
+        \verb|}|), so threads ran \emph{unpinned}; caught in the smoke run's stderr. The bench now records each
+        thread's CPU.
+  \item \code{perf stat} multiplexed because the bench also opened its own counters; it now runs with
+        \code{--counters none}. The \code{perf stat} output was then collected but never processed;
+        \code{perf_check.csv} now uses it (\cref{sec:workingset}).
+  \item STREAM samples of one $\sim$5\,ms sweep gave 8-thread bandwidth no higher than 1-thread; samples now run 20
+        sweeps and the probes were re-run (DRAM read 1T$\to$4T:
+        \csvq[1]{roofs}{threads=1}{bw_read_gbs}$\to$\csvq[1]{roofs}{threads=4}{bw_read_gbs}\gbs).
+  \item The default CSR schedule \code{dynamic,16} was a guess the schedule experiment refuted; it became
+        \code{dynamic,1} before the break-even runs.
+  \item A DRAM-only roofline put low-density CSR \emph{above} the roof ($B$ is served from L3); this led to the
+        L3 bandwidth probe and the second roof.
+  \item Two hypotheses were refuted by the data (CSR at small $n$; thread scaling of the gather kernel) and are
+        reported as such; one hand-typed percentage in a draft disagreed with the CSV and was replaced.
+\end{enumerate}

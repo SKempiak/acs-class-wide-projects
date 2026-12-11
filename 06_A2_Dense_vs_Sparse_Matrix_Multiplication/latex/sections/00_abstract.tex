@@ -1,0 +1,20 @@
+% !TeX root = ../main.tex
+\begin{abstract}
+\noindent We implement single-precision dense GEMM (scalar, naive AVX2 and a packed, cache-blocked $6\times16$
+FMA micro-kernel) and CSR sparse$\times$dense multiplication (scalar and AVX2 with a register tile over the
+columns of $B$), parallelized with OpenMP over row blocks, and measure on a 10-core Intel i9-10900F where the
+dense/sparse break-even lies. All kernels are checked against a double-precision reference with a derived
+error bound (\csvq{tests}{kind=total,name=total}{passed} checks pass). With one thread the tiled kernel reaches
+\csvq{baseline}{op=dense,label=tiled,n=2048}{gflops_median}\gflops{}
+(\csvq{baseline}{op=dense,label=tiled,n=2048}{speedup_vs_scalar}$\times$ the scalar loop, about
+80\,\% of the measured FMA peak); CSR stays at \csvq[0]{roofline}{threads=1,kind=csr,density_req=0.001}{gflops}--\csvq[0]{roofline}{threads=1,kind=csr,density_req=0.01}{gflops}\gflops{} useful, near half of the L3 bandwidth roof at
+its worst-case intensity. Sparse wins below a cross-over density of
+\csvq[1]{crossover}{tag=sq,gen=uniform,threads=1}{crossover_pct}\,\% (1 thread) and
+\csvq[1]{crossover}{tag=sq,gen=uniform,threads=8}{crossover_pct}\,\% (8 threads) for uniform $2048^3$
+problems, between \csvq[0]{crossover}{tag=sq,gen=uniform,threads=8}{crossover_pct} and
+\csvq[0]{crossover}{tag=sq,gen=banded,threads=8}{crossover_pct}\,\% across structures and shapes; below it,
+converting a dense matrix to CSR is paid back within the first multiply for $N=2048$. Dynamic scheduling is
+required on skewed rows, and a plausible \enquote{optimized} inner-product kernel with column-major $B$ and
+AVX2 gathers is \csvq[0]{pitfall}{label=col-simd,density_req=0.01,threads=1}{slowdown_vs_row_simd}$\times$
+slower than the simple row-major one.
+\end{abstract}

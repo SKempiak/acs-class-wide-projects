@@ -1,0 +1,14 @@
+kind,name,passed,total
+suite,generators,48,48
+suite,csr_struct,1954,1954
+suite,dense,2156,2156
+suite,sparse,45080,45080
+total,total,49238,49238
+asan,asan,22246,22246
+tsan,tsan,1293,1293
+smoke,smoke,29,29
+tsan_reports,kernels,173,0
+tsan_reports,control,3,0
+worst_ratio,worst,0.486,0
+check_scalar,vfmaddss,3,0
+all_passed,all,1,0

@@ -1,0 +1,41 @@
+% !TeX root = ../main.tex
+\section{Anomalies and Limitations}\label{sec:anomalies}
+\rubric{Report quality / experimental design}{30 / 35}{Anomalies reported rather than hidden; threats to
+validity; what was not measured.}
+
+\paragraph{Clock variation under multi-threaded load.} The clock was never fixed (no root; governor
+\code{powersave}, turbo on). Effective frequency, user-space \code{cycles} over wall time on the master thread,
+is recorded with every repetition. Under the 8-thread dense GEMM in the scaling run the master thread averaged
+\csvq[2]{scaling}{kernel=dense-tiled,density_req=1,threads=8}{ghz_median}\,GHz against
+\csvq[2]{scaling}{kernel=dense-tiled,density_req=1,threads=1}{ghz_median}\,GHz at 1 thread, and the 8T dense
+time had a wide IQR (\csvq[0]{scaling}{kernel=dense-tiled,density_req=1,threads=8}{gflops_q25}--\csvq[0]{scaling}{kernel=dense-tiled,density_req=1,threads=8}{gflops_q75}\gflops{}).
+The same kernel and size in the break-even run, a few minutes later, reached
+\csvq[0]{breakeven}{tag=sq,gen=uniform,threads=8,density_req=0.01}{gflops_useful_dense}\gflops{} at
+\csvq[2]{breakeven}{tag=sq,gen=uniform,threads=8,density_req=0.01}{ghz_dense}\,GHz. Multi-threaded dense
+results therefore carry a run-to-run uncertainty of larger than the within-run IQR; the
+cross-over densities at 8T inherit it. Across the break-even sweep the median relative IQR (IQR/median of
+time) was \csvq{noise}{family=dense,threads=1}{rel_iqr_median_pct}\,\% (dense) and \csvq{noise}{family=csr,threads=1}{rel_iqr_median_pct}\,\% (CSR) at 1 thread but \csvq{noise}{family=dense,threads=8}{rel_iqr_median_pct}\,\% and \csvq{noise}{family=csr,threads=8}{rel_iqr_median_pct}\,\% at 8 threads (file \code{data/noise.csv}); the 8T numbers are
+the least reliable in this report.
+
+\paragraph{The 9-thread probes.} With 9 threads the L3 read probe reached only
+\csvq[0]{probes}{kernel=read_l3,threads=9}{value_median}\gbs{} (8 threads:
+\csvq[0]{probes}{kernel=read_l3,threads=8}{value_median}) with the master thread at
+\csvq[2]{probes}{kernel=read_l3,threads=9}{ghz_median}\,GHz, and the 9T FMA peak was below the 8T peak. Using
+all of cores 1--9 leaves no idle core for the OS and the concurrent development work of other jobs (which ran on
+CPUs 0/10 and their SMT siblings); we report the 9T points but draw no conclusions from them.
+
+\paragraph{Noisy individual points.} The uniform 30\,\% CSR point at 8T
+(\csvq[0]{breakeven}{tag=sq,gen=uniform,threads=8,density_req=0.3}{gflops_useful_csr}\gflops{}) is faster than
+its neighbours and is not physically plausible as a trend; the row-major scalar CSR run at 0.1\,\%/1T in the
+pitfall experiment ran at
+\csvq[2]{pitfall}{label=row-scalar,density_req=0.001,threads=1}{ghz_median}\,GHz with a wide IQR. Load average
+before the timed batches was up to about 5 (\code{env.txt}), from other jobs on CPUs 0/10; the lock serialized
+our timed runs against each other, not against that work.
+
+
+
+\paragraph{Measurement limits.} Counters are user-space only and read on the master thread (8T values scaled
+by the thread count). Repeated calls keep data that fits in L3 warm, so all CSR results at $n\le2048$ are
+\enquote{warm $B$} results; cold single multiplies were not measured. Only float32, one machine, one compiler,
+synthetic matrices with a fixed seed, and only CSR (no blocked or SELL formats); \enquote{dense} means
+\emph{our} tiled kernel at $\sim$80\,\% of peak, not a vendor BLAS (not allowed). No GPU (no CUDA toolkit).

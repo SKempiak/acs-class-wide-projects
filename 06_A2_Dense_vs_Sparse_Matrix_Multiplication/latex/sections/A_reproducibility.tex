@@ -1,0 +1,41 @@
+% !TeX root = ../main.tex
+\section{Reproducibility}\label{app:repro}
+\rubric{Reproducibility and AI-use}{20}{Scripts, raw data, figure-to-run mapping.}
+
+Code and data are in \code{06_A2_Dense_vs_Sparse_Matrix_Multiplication/code/} (build, run and data layout
+in its \code{README.md}), the report in \code{latex/}. From the repository root:
+
+\begin{lstlisting}[language=bash]
+cd 06_A2_Dense_vs_Sparse_Matrix_Multiplication/code
+make && taskset -c 0,10 make test                 # build + correctness suite (development CPUs)
+L=/tmp/claude-1000/s/135918132432/scratchpad/bench.lock   # shared lock on the test machine
+flock -w 3600 $L scripts/run.sh probes baseline schedule scaling
+flock -w 3600 $L scripts/run.sh breakeven
+flock -w 3600 $L scripts/run.sh working_set pitfall
+scripts/run.sh tests                              # make test output kept for the tests table
+python3 scripts/process.py                        # raw -> data/processed (also run by run.sh)
+cd ../.. && 00_common/code/scripts/sync_data.sh 06_A2_Dense_vs_Sparse_Matrix_Multiplication
+make a2
+\end{lstlisting}
+
+\newcommand{\runof}[1]{\csvget\aRun{provenance}{experiment=#1}{run}\ifx\aRun\empty\tbd\else\code{#1/}\texttt{\aRun}\fi}
+\begin{table}[h]
+  \centering\small
+  \caption{Raw data behind each figure and table (directories under \code{code/data/raw/}; each holds
+  \code{raw.csv}, \code{env.txt}, \code{build.txt} and \code{commands.txt}). \code{process.py} uses the
+  newest run of each experiment; that run is listed in \code{data/provenance.csv}.}\label{tab:raw-data}
+  \begin{tabularx}{\linewidth}{@{}Xl@{}}
+    \toprule
+    Figure / table & Raw run directory \\
+    \midrule
+    \Cref{tab:roofs}, roofs in \cref{fig:roofline} & \runof{probes} \\
+    \Cref{tab:baseline}, \cref{fig:tiles} & \runof{baseline} \\
+    \Cref{fig:schedule} & \runof{schedule} \\
+    \Cref{fig:scaling}, \cref{tab:decomp} & \runof{scaling} \\
+    \Cref{fig:breakeven,fig:breakeven-struct,fig:roofline,fig:conversion}, \cref{tab:crossover}, \code{noise.csv} & \runof{breakeven} \\
+    \Cref{fig:workingset}, \code{perf_check.csv} (\code{perf_*.txt}) & \runof{working_set} \\
+    \Cref{tab:pitfall} & \runof{pitfall} \\
+    \Cref{tab:tests} & \runof{tests} (\code{validate.txt}) \\
+    \bottomrule
+  \end{tabularx}
+\end{table}

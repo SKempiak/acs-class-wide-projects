@@ -1,0 +1,127 @@
+% !TeX root = ../main.tex
+\section{AI-Resilience Checkpoint and Negative Cases}\label{sec:pitfall}
+\rubric{Reproducibility and AI-use / analysis}{20 / 45}{A case where an apparently optimized implementation
+loses (layout, bandwidth, structure or conversion), measured and explained; failure cases.}
+
+\subsection{The plausible-but-wrong kernel: column-major $B$ with AVX2 gathers}
+
+Asked to \enquote{vectorize SpMM and avoid the read-modify-write of $C$}, a natural answer (and the kind of
+code an AI assistant readily produces) is the \emph{inner-product} formulation: store $B$ column-major so
+that column $j$ is contiguous, compute each $C[i,j]=\sum_p a_p B[\mathrm{col}_p,j]$ as a sparse dot product
+in a register, write $C$ exactly once, and vectorize over the nonzeros with \code{_mm256_i32gather_ps}
+(\code{spmm_csr_colB_simd}). Everything about it looks optimized: AVX2, FMA, no stores in the inner loop,
+contiguous columns. It passes every correctness test (\cref{sec:correctness}).
+
+\begin{hypothesis}
+  Row-major SIMD loads $N/16$ contiguous lines per nonzero for $N$ FMAs. The gather kernel needs the same
+  products, but consecutive nonzeros of a row are $\sim1/d$ rows apart in a column of $B$, so each gathered
+  element comes from its own cache line: up to $16\times$ more lines, and an 8-lane gather costs about 8 scalar
+  loads. We expect it to be about an order of magnitude slower, with $\sim$16$\times$ more L3 references per
+  FMA, to gain little from threads, and at 0.1\,\% (6 of 8 lanes masked) to be no better than scalar.
+\end{hypothesis}
+
+\begin{knobs}
+  Fixed  & $n=2048$ ($M=N=K$), uniform $A$, \code{dynamic,1}; counters on the master thread \\
+  Varied & layout of $B$ (row-major: \code{scalar}, SIMD tile 64; column-major: \code{scalar}, gather SIMD);
+           $d\in\{0.1, 1, 5\}\,\%$; 1 and 8 threads; 5 interleaved repetitions \\
+  Script & \code{scripts/run.sh pitfall} \\
+\end{knobs}
+
+\begin{table}[tbp]
+  \centering\small
+  \caption{Row-major vs.\ column-major $B$ for CSR-SpMM (median time [IQR]; slowdown relative to row-major
+  SIMD at the same density and thread count; L3 references and misses per 1000 FMAs, master thread; file
+  \code{data/pitfall.csv}).}\label{tab:pitfall}
+  \newcommand{\prow}[3]{#1 & \csviqr[2]{pitfall}{#2}{time_ms} & \csvq[1]{pitfall}{#2}{slowdown_vs_row_simd}$\times$
+     & \csvq[1]{pitfall}{#2}{gflops_median} & \csvq[1]{pitfall}{#2}{llc_ref_per_kfma} & \csvq[2]{pitfall}{#2}{llc_miss_per_kfma} \\}
+  \begin{tabular}{@{}llrrrrr@{}}
+    \toprule
+    & Kernel & time (ms) & slowdown & GFLOP/s & L3 ref/kFMA & L3 miss/kFMA \\
+    \midrule
+    \multirow{4}{*}{\shortstack[l]{1\,\%\\1T}}
+      & \prow{row-major SIMD}{label=row-simd,density_req=0.01,threads=1}{}
+      & \prow{row-major scalar}{label=row-scalar,density_req=0.01,threads=1}{}
+      & \prow{col-major scalar}{label=col-scalar,density_req=0.01,threads=1}{}
+      & \prow{col-major gather SIMD}{label=col-simd,density_req=0.01,threads=1}{}
+    \midrule
+    \multirow{4}{*}{\shortstack[l]{1\,\%\\8T}}
+      & \prow{row-major SIMD}{label=row-simd,density_req=0.01,threads=8}{}
+      & \prow{row-major scalar}{label=row-scalar,density_req=0.01,threads=8}{}
+      & \prow{col-major scalar}{label=col-scalar,density_req=0.01,threads=8}{}
+      & \prow{col-major gather SIMD}{label=col-simd,density_req=0.01,threads=8}{}
+    \midrule
+    \multirow{2}{*}{\shortstack[l]{0.1\,\%\\1T}}
+      & \prow{row-major SIMD}{label=row-simd,density_req=0.001,threads=1}{}
+      & \prow{col-major gather SIMD}{label=col-simd,density_req=0.001,threads=1}{}
+    \midrule
+    \multirow{2}{*}{\shortstack[l]{5\,\%\\1T}}
+      & \prow{row-major SIMD}{label=row-simd,density_req=0.05,threads=1}{}
+      & \prow{col-major gather SIMD}{label=col-simd,density_req=0.05,threads=1}{}
+    \midrule
+    \multirow{2}{*}{\shortstack[l]{5\,\%\\8T}}
+      & \prow{row-major SIMD}{label=row-simd,density_req=0.05,threads=8}{}
+      & \prow{col-major gather SIMD}{label=col-simd,density_req=0.05,threads=8}{}
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\newcommand{\pf}[5][1]{\csvq[#1]{pitfall}{label=#2,density_req=#3,threads=#4}{#5}}
+\paragraph{Result (\cref{tab:pitfall}): the \enquote{optimized} kernel loses by 13--41$\times$ (confirmed).}
+At 1\,\% with one thread the gather kernel needs \pf[0]{col-simd}{0.01}{1}{time_ms_median}\,ms against
+\pf{row-simd}{0.01}{1}{time_ms_median}\,ms for the row-major SIMD kernel, a
+\pf{col-simd}{0.01}{1}{slowdown_vs_row_simd}$\times$ slowdown; it is even slower than the plain scalar loop
+over the same column-major $B$ (\pf{col-scalar}{0.01}{1}{slowdown_vs_row_simd}$\times$) and
+\pf{row-scalar}{0.01}{1}{slowdown_vs_row_simd}$\times$ worse than \emph{scalar} code on row-major $B$. The
+counters confirm the mechanism: \pf[0]{col-simd}{0.01}{1}{llc_ref_per_kfma} L3 references per 1000 FMAs against
+\pf[0]{row-simd}{0.01}{1}{llc_ref_per_kfma} (our estimate was 16$\times$ more; measured
+\csvget\pfA{pitfall}{label=col-simd,density_req=0.01,threads=1}{llc_ref_per_kfma}\csvget\pfB{pitfall}{label=row-simd,density_req=0.01,threads=1}{llc_ref_per_kfma}\aratio{\pfA}{\pfB}$\times$),
+\pf[0]{col-simd}{0.01}{1}{llc_miss_per_kfma} instead of \pf{row-simd}{0.01}{1}{llc_miss_per_kfma} L3 misses,
+and an IPC of \pf[2]{col-simd}{0.01}{1}{ipc_master}, the core stalls on gathers almost all the time. At
+0.1\,\% (two nonzeros per row, 6 of 8 gather lanes masked) the gather kernel is
+\pf[0]{col-simd}{0.001}{1}{slowdown_vs_row_simd}$\times$ slower than row-major SIMD and twice as slow as the
+scalar column loop (\pf[0]{col-scalar}{0.001}{1}{slowdown_vs_row_simd}$\times$); only at 5\,\% does it edge
+past the scalar column loop (\pf{col-simd}{0.05}{1}{slowdown_vs_row_simd} vs.\
+\pf{col-scalar}{0.05}{1}{slowdown_vs_row_simd}$\times$).
+
+One part of the hypothesis was wrong: we expected the gather kernel to gain little from threads, but it
+scales about as well as the row-major kernel (1\,\%: \pf[0]{col-simd}{0.01}{1}{time_ms_median} $\to$
+\pf[0]{col-simd}{0.01}{8}{time_ms_median}\,ms, against \pf{row-simd}{0.01}{1}{time_ms_median} $\to$
+\pf{row-simd}{0.01}{8}{time_ms_median}\,ms), so it is latency-bound per core rather than bandwidth-bound in the
+shared L3, and at 8 threads it is still \pf{col-simd}{0.01}{8}{slowdown_vs_row_simd}$\times$ slower. The
+row-major scalar run at 0.1\,\%/1T has a wide IQR and ran at a lower effective clock
+(\pf[2]{row-scalar}{0.001}{1}{ghz_median}\,GHz); we do not interpret its ratio further.
+
+\paragraph{Why it is written, and how to catch it.} The inner-product kernel removes the stores to $C$, which
+are cheap (a $C$ tile stays in registers in the row-major kernel), and pays with one 64-byte line per 4-byte
+element of $B$. Every local feature (intrinsics, FMA, no stores) passes review; only a measurement against the
+simple row-major form, with a counter that counts lines rather than instructions, exposes it. Rule: read the
+dense operand along its contiguous dimension.
+
+\subsection{Negative cases}\label{sec:negative}
+\begin{itemize}
+  \item \textbf{CSR above the cross-over.} At 50\,\% density CSR is
+    \csvget\ngA{breakeven}{tag=sq,gen=uniform,threads=1,density_req=0.5}{ratio_dense_over_csr}%
+    \csvget\ngB{breakeven}{tag=sq,gen=uniform,threads=8,density_req=0.5}{ratio_dense_over_csr}%
+    \begingroup\pgfkeys{/pgf/fpu=true,/pgf/fpu/output format=fixed}\pgfmathparse{1/\ngA}\pgfmathprintnumber[fixed,precision=1]{\pgfmathresult}\endgroup$\times$
+    (1T) and
+    \begingroup\pgfkeys{/pgf/fpu=true,/pgf/fpu/output format=fixed}\pgfmathparse{1/\ngB}\pgfmathprintnumber[fixed,precision=1]{\pgfmathresult}\endgroup$\times$
+    (8T) \emph{slower} than dense tiled GEMM, although it does half the FLOPs (\cref{sec:breakeven}).
+  \item \textbf{A weak dense baseline makes sparse look universally better.} Against the naive SIMD loop
+    (\csvq[1]{baseline}{op=dense,label=simd,n=2048}{gflops_median}\gflops{} at $n=2048$), CSR at 50\,\%
+    (\csvq[1]{roofline}{threads=1,kind=csr,density_req=0.5}{gflops}\gflops{} useful) is nearly at parity, so the
+    cross-over would appear near 100\,\%; against the scalar loop
+    (\csvq[1]{baseline}{op=dense,label=scalar,n=2048}{gflops_median}\gflops{}) CSR would win at every density.
+    The break-even point is a property of the \emph{pair} of implementations, not of the matrix.
+  \item \textbf{SIMD that does not pay.} With 8 threads at 0.1\,\% the row-major SIMD kernel is only
+    \pf[2]{row-scalar}{0.001}{8}{slowdown_vs_row_simd}$\times$ faster than scalar CSR (two nonzeros per
+    row leave nothing to amortize), and the narrow 8-wide tile at 10\,\% is slower than the full-row kernel
+    (\csvq[1]{baseline_csr}{label=simd-8,density_req=0.1}{gflops_median} vs.\
+    \csvq[1]{baseline_csr}{label=simd-full,density_req=0.1}{gflops_median}\gflops{}, \cref{sec:baselines}).
+  \item \textbf{Static scheduling on skewed rows.} On the power-law matrix, \code{static} reaches only
+    \csvq[2]{schedule}{gen=powerlaw,density_req=0.01,threads=8,label=static}{speedup_vs_1t}$\times$ at 8
+    threads, against \csvq[2]{schedule}{gen=powerlaw,density_req=0.01,threads=8,label=dynamic-1}{speedup_vs_1t}$\times$
+    for \code{dynamic,1} (\cref{sec:schedule}).
+  \item \textbf{Conversion for single use with a skinny $B$.} At $N=256$ converting costs
+    \csvq[0]{breakeven}{tag=rect,gen=uniform,threads=1,density_req=0.001}{conv_over_spmm} SpMMs at 0.1\,\%
+    (\cref{sec:conversion}).
+\end{itemize}

@@ -1,0 +1,164 @@
+% !TeX root = ../main.tex
+\section{SIMD $\times$ Threading}\label{sec:scaling}
+\rubric{Experimental design / implementation}{35 / 60}{SIMD-only, threads-only and combined effects;
+robust threading (static vs.\ dynamic on a skewed matrix).}
+
+\begin{hypothesis}
+  Dense tiled GEMM is compute-bound (arithmetic intensity far above the ridge point,
+  \cref{sec:roofline}), so it should scale almost linearly with cores: $\approx 7\times$ at 8 threads, a little
+  less than 8 because all-core turbo is lower than single-core turbo. The naive SIMD dense loop and CSR-SpMM
+  stream $B$ from L3/DRAM; they should scale only until the shared L3/DRAM bandwidth is saturated. Using the
+  measured all-core read bandwidth and the CSR traffic model, we expected CSR at 8 threads to be limited to
+  3--5$\times$. SIMD and threading should then \emph{not} multiply for CSR: once threads saturate bandwidth,
+  wider vectors only make each thread wait for memory sooner. On the degree-sorted power-law matrix,
+  \code{schedule(static)} gives thread 0 the first $M/T$ rows, which hold most nonzeros: with the measured
+  static imbalance $\iota$ (largest block's nnz over the mean), the speedup is bounded by $T/\iota$, i.e.\ about
+  1.4$\times$ at 8 threads ($\iota\approx5.8$ at 1\,\%); \code{dynamic} should approach the uniform case.
+\end{hypothesis}
+
+\begin{knobs}
+  Fixed   & $n=2048$ ($M=N=K$), uniform $A$; threads on cores $1..T$; 5 interleaved repetitions \\
+  Varied  & threads $T\in\{1,2,4,8,9\}$; dense scalar / simd / tiled; CSR scalar / SIMD (tile 64) at $d=1\,\%$
+            and $10\,\%$ (CSR schedule \code{dynamic,16} here) \\
+  Schedule & separate run: power-law (degree-sorted) and uniform, $d\in\{1\,\%,5\,\%\}$, CSR SIMD tile 64,
+            \code{static} vs.\ \code{dynamic,}$c$, $c\in\{1,16,64\}$ \\
+  Scripts & \code{run.sh scaling}, \code{run.sh schedule} \\
+\end{knobs}
+
+\pgfplotsset{scaleplot/.style={acs, xlabel={threads $T$}, xtick={1,2,4,8,9}, ymin=0,
+  legend style={font=\scriptsize}, legend pos=north west, height=0.66\linewidth}}
+\begin{figure}[tbp]
+  \centering
+  \IfDataExists{scaling}{%
+  \begin{subfigure}[t]{0.49\linewidth}
+    \begin{tikzpicture}
+      \begin{axis}[scaleplot, ylabel={speedup vs.\ own 1-thread time}, ymax=9.5, title={\small speedup per variant}, legend style={at={(0.5,-0.3)}, anchor=north, legend columns=2}]
+        \addplot[black, dashed, domain=1:9, samples=2, forget plot] {x};
+        \addplot+[mark=*, iqr bars] table[x=threads, y=speedup_vs_self1t, only if={kernel}{dense-tiled}] {data/scaling.csv}; \addlegendentry{dense tiled}
+        \addplot+[mark=square*] table[x=threads, y=speedup_vs_self1t, only if={kernel}{dense-simd}] {data/scaling.csv}; \addlegendentry{dense simd (naive)}
+        \addplot+[mark=triangle*] table[x=threads, y=speedup_vs_self1t, only if={kernel}{dense-scalar}] {data/scaling.csv}; \addlegendentry{dense scalar}
+        \addplot+[mark=diamond*] table[x=threads, y=speedup_vs_self1t, only if={kernel}{csr-simd}, only if={density_req}{0.1}] {data/scaling.csv}; \addlegendentry{CSR SIMD 10\,\%}
+        \addplot+[mark=pentagon*] table[x=threads, y=speedup_vs_self1t, only if={kernel}{csr-simd}, only if={density_req}{0.01}] {data/scaling.csv}; \addlegendentry{CSR SIMD 1\,\%}
+        \addplot+[mark=o] table[x=threads, y=speedup_vs_self1t, only if={kernel}{csr-scalar}, only if={density_req}{0.01}] {data/scaling.csv}; \addlegendentry{CSR scalar 1\,\%}
+        \addlegendimage{black, dashed}\addlegendentry{linear}
+      \end{axis}
+    \end{tikzpicture}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.49\linewidth}
+    \begin{tikzpicture}
+      \begin{axis}[scaleplot, ymode=log, ymin=3, ymax=1500, ylabel={useful GFLOP/s}, title={\small absolute throughput},]
+        \addplot+[mark=*, iqr bars] table[x=threads, y=gflops_median, iqr of=gflops, only if={kernel}{dense-tiled}] {data/scaling.csv};
+        \addplot+[mark=square*] table[x=threads, y=gflops_median, only if={kernel}{dense-simd}] {data/scaling.csv};
+        \addplot+[mark=triangle*] table[x=threads, y=gflops_median, only if={kernel}{dense-scalar}] {data/scaling.csv};
+        \addplot+[mark=diamond*, iqr bars] table[x=threads, y=gflops_median, iqr of=gflops, only if={kernel}{csr-simd}, only if={density_req}{0.1}] {data/scaling.csv};
+        \addplot+[mark=pentagon*, iqr bars] table[x=threads, y=gflops_median, iqr of=gflops, only if={kernel}{csr-simd}, only if={density_req}{0.01}] {data/scaling.csv};
+        \addplot+[mark=o] table[x=threads, y=gflops_median, only if={kernel}{csr-scalar}, only if={density_req}{0.01}] {data/scaling.csv};
+      \end{axis}
+    \end{tikzpicture}
+  \end{subfigure}}
+  \caption{Thread scaling at $n=2048$ (medians of 5; IQR bars on selected series; legend applies to both
+  panels). Dense kernels scale with cores; CSR-SIMD at 1\,\% stops scaling at 4 threads, at 10\,\% it reaches
+  \csvq[1]{scaling}{kernel=csr-simd,density_req=0.1,threads=8}{speedup_vs_self1t}$\times$. Scalar CSR,
+  at a quarter of the per-core FLOP rate, never saturates memory and scales further.}\label{fig:scaling}
+\end{figure}
+
+\begin{table}[tbp]
+  \centering\small
+  \caption{SIMD $\times$ threading decomposition: speedups over the scalar 1-thread version of the same
+  kernel family, 8 threads (file \code{data/scaling_decomp.csv}). \enquote{Product} is SIMD-only $\times$
+  threads-only, what the combined speedup would be if the two effects were independent.}\label{tab:decomp}
+  \newcommand{\drow}[2]{#1 & \csvq[1]{scaling_decomp}{#2}{simd_only}$\times$ & \csvq[1]{scaling_decomp}{#2}{threads_only_8t}$\times$
+     & \csvq[1]{scaling_decomp}{#2}{combined_8t}$\times$ & \csvq[1]{scaling_decomp}{#2}{product}$\times$ \\}
+  \begin{tabular}{@{}lrrrr@{}}
+    \toprule
+    Kernel (vs.\ its scalar 1T) & SIMD only (1T) & threads only (scalar, 8T) & combined (8T) & product \\
+    \midrule
+    \drow{dense naive SIMD}{kernel=dense-simd}
+    \drow{dense tiled}{kernel=dense-tiled}
+    \drow{CSR SIMD, $d=1\,\%$}{kernel=csr-simd,density_req=0.01}
+    \drow{CSR SIMD, $d=10\,\%$}{kernel=csr-simd,density_req=0.1}
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{Result (\cref{fig:scaling}, \cref{tab:decomp}).} \emph{Dense:} the tiled kernel reaches
+\csvq{scaling}{kernel=dense-tiled,density_req=1,threads=8}{gflops_median}\gflops{} at 8 threads, a speedup of
+\csvq[1]{scaling}{kernel=dense-tiled,density_req=1,threads=8}{speedup_vs_self1t}$\times$, less than the
+$\approx7\times$ we predicted. The recorded clock explains most of the gap: the 8-thread runs ran at
+\csvq[2]{scaling}{kernel=dense-tiled,density_req=1,threads=8}{ghz_median}\,GHz against
+\csvq[2]{scaling}{kernel=dense-tiled,density_req=1,threads=1}{ghz_median}\,GHz for one thread, so per cycle
+the scaling is \csvget\aA{scaling}{kernel=dense-tiled,density_req=1,threads=8}{speedup_vs_self1t}%
+\csvget\aB{scaling}{kernel=dense-tiled,density_req=1,threads=8}{ghz_median}%
+\csvget\aC{scaling}{kernel=dense-tiled,density_req=1,threads=1}{ghz_median}%
+\begingroup\pgfkeys{/pgf/fpu=true,/pgf/fpu/output format=fixed}\pgfmathparse{\aA*\aC/\aB}\pgfmathprintnumber[fixed,precision=1]{\pgfmathresult}\endgroup$\times$;
+the rest is the short run and its wide IQR. The \emph{naive} SIMD loop is memory-bound at 1 thread yet scales
+\csvq[1]{scaling}{kernel=dense-simd,density_req=1,threads=8}{speedup_vs_self1t}$\times$: each thread
+streams $B$ on its own, and more streams in flight raise the achieved L3/DRAM bandwidth, but it stays far below
+the tiled kernel (\csvq{scaling}{kernel=dense-simd,density_req=1,threads=8}{gflops_median} vs.\
+\csvq{scaling}{kernel=dense-tiled,density_req=1,threads=8}{gflops_median}\gflops{}). For dense GEMM the two
+effects compose almost multiplicatively, as expected of a compute-bound kernel.
+\emph{CSR:} the hypothesis is confirmed. SIMD alone gives
+\csvq[1]{scaling_decomp}{kernel=csr-simd,density_req=0.01}{simd_only}$\times$ and threads alone (scalar, 8T)
+\csvq[1]{scaling_decomp}{kernel=csr-simd,density_req=0.01}{threads_only_8t}$\times$ at $d=1\,\%$, but together
+only \csvq[1]{scaling_decomp}{kernel=csr-simd,density_req=0.01}{combined_8t}$\times$ instead of
+\csvq[1]{scaling_decomp}{kernel=csr-simd,density_req=0.01}{product}$\times$: CSR-SIMD at 1\,\% gains nothing
+from 4 to 8 threads (\csvq[1]{scaling}{kernel=csr-simd,density_req=0.01,threads=4}{time_ms_median} vs.\
+\csvq[1]{scaling}{kernel=csr-simd,density_req=0.01,threads=8}{time_ms_median}\,ms). Each nonzero does $2N$ FLOP on one \qty{8}{\kibi\byte} row of $B$
+(0.5 FLOP/B), so the threads compete for the shared L3. At 10\,\% every $B$ row is reused by $\approx$205 rows
+of $A$, so it scales further
+(\csvq[1]{scaling}{kernel=csr-simd,density_req=0.1,threads=8}{speedup_vs_self1t}$\times$). Scalar CSR scales best (\csvq[1]{scaling}{kernel=csr-scalar,density_req=0.1,threads=8}{speedup_vs_self1t}$\times$
+at 10\,\%) because it is too slow to saturate the shared caches. 9 threads help no kernel reliably.
+
+\subsection{Static vs.\ dynamic scheduling on a skewed matrix}\label{sec:schedule}
+
+\pgfplotsset{schedplot/.style={acs, xlabel={threads}, ylabel={speedup vs.\ 1 thread}, xtick={1,2,4,8,9},
+  ymin=0, ymax=6.5, legend style={font=\scriptsize}, legend pos=north west, height=0.66\linewidth}}
+\begin{figure}[tbp]
+  \centering
+  \IfDataExists{schedule}{%
+  \begin{subfigure}[t]{0.49\linewidth}
+    \begin{tikzpicture}
+      \begin{axis}[schedplot, title={\small power-law (degree-sorted), $d=5\,\%$}, legend style={at={(0.5,-0.3)}, anchor=north, legend columns=2}]
+        \addplot[black, dashed, domain=1:9, samples=2] {x}; \addlegendentry{linear}
+        \addplot+[mark=*] table[x=threads, y=speedup_vs_1t, only if={gen}{powerlaw}, only if={density_req}{0.05}, only if={label}{static}] {data/schedule.csv}; \addlegendentry{static}
+        \addplot+[mark=square*] table[x=threads, y=speedup_vs_1t, only if={gen}{powerlaw}, only if={density_req}{0.05}, only if={label}{dynamic-1}] {data/schedule.csv}; \addlegendentry{dynamic,1}
+        \addplot+[mark=triangle*] table[x=threads, y=speedup_vs_1t, only if={gen}{powerlaw}, only if={density_req}{0.05}, only if={label}{dynamic-16}] {data/schedule.csv}; \addlegendentry{dynamic,16}
+        \addplot+[mark=diamond*] table[x=threads, y=speedup_vs_1t, only if={gen}{powerlaw}, only if={density_req}{0.05}, only if={label}{dynamic-64}] {data/schedule.csv}; \addlegendentry{dynamic,64}
+        \addplot[gray, dotted, thick, mark=none] table[x=threads, y expr={\thisrow{threads}/\thisrow{imb_static}}, only if={gen}{powerlaw}, only if={density_req}{0.05}, only if={label}{static}] {data/schedule.csv}; \addlegendentry{$T/\iota$ bound}
+      \end{axis}
+    \end{tikzpicture}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.49\linewidth}
+    \begin{tikzpicture}
+      \begin{axis}[schedplot, title={\small uniform (control), $d=5\,\%$}]
+        \addplot[black, dashed, domain=1:9, samples=2] {x};
+        \addplot+[mark=*] table[x=threads, y=speedup_vs_1t, only if={gen}{uniform}, only if={density_req}{0.05}, only if={label}{static}] {data/schedule.csv};
+        \addplot+[mark=square*] table[x=threads, y=speedup_vs_1t, only if={gen}{uniform}, only if={density_req}{0.05}, only if={label}{dynamic-1}] {data/schedule.csv};
+        \addplot+[mark=triangle*] table[x=threads, y=speedup_vs_1t, only if={gen}{uniform}, only if={density_req}{0.05}, only if={label}{dynamic-16}] {data/schedule.csv};
+        \addplot+[mark=diamond*] table[x=threads, y=speedup_vs_1t, only if={gen}{uniform}, only if={density_req}{0.05}, only if={label}{dynamic-64}] {data/schedule.csv};
+      \end{axis}
+    \end{tikzpicture}
+  \end{subfigure}}
+  \caption{CSR-SpMM ($n=2048$, SIMD tile 64) speedup over its own 1-thread time, by row schedule. Left: on the
+  degree-sorted power-law matrix static scheduling is pinned near the $T/\iota$ bound computed from the
+  matrix (dotted); only \code{dynamic,1} hands out the few heavy rows one at a time. Right: on a uniform matrix
+  all schedules are within noise. Medians of 5 runs.}\label{fig:schedule}
+\end{figure}
+
+\paragraph{Result (\cref{fig:schedule}).} The hypothesis is confirmed, with one refinement. With
+\code{static}, 8 threads reach only
+\csvq[2]{schedule}{gen=powerlaw,density_req=0.05,threads=8,label=static}{speedup_vs_1t}$\times$ at
+$d=5\,\%$ and \csvq[2]{schedule}{gen=powerlaw,density_req=0.01,threads=8,label=static}{speedup_vs_1t}$\times$
+at $1\,\%$, at or just below the bounds $T/\iota =$ 8/\csvq[2]{schedule}{gen=powerlaw,density_req=0.05,threads=8,label=static}{imb_static}
+and 8/\csvq[2]{schedule}{gen=powerlaw,density_req=0.01,threads=8,label=static}{imb_static} computed from the
+matrix alone, so the load imbalance explains the loss completely. \code{dynamic,1} reaches
+\csvq[2]{schedule}{gen=powerlaw,density_req=0.05,threads=8,label=dynamic-1}{speedup_vs_1t}$\times$ and
+\csvq[2]{schedule}{gen=powerlaw,density_req=0.01,threads=8,label=dynamic-1}{speedup_vs_1t}$\times$. The
+refinement: chunking is not free on a skewed matrix. With \code{dynamic,16} the first chunk alone (the 16
+longest rows, of up to \csvq{schedule}{gen=powerlaw,density_req=0.01,threads=8,label=static}{rowmax}
+nonzeros each, i.e.\ the full width) is the critical path, and 8 threads give only
+\csvq[2]{schedule}{gen=powerlaw,density_req=0.01,threads=8,label=dynamic-16}{speedup_vs_1t}$\times$ at 1\,\%;
+\code{dynamic,64} is barely better than static. On the uniform control every schedule is within noise, so per-row dispatch costs nothing measurable; we use
+\code{dynamic,1} for all later CSR runs (the uniform-only scaling run had already used \code{dynamic,16},
+which the right panel shows does not matter there). A row-parallel kernel cannot split one row, so a matrix whose longest
+row is a large share of nnz would still need a nonzero-balanced partition.

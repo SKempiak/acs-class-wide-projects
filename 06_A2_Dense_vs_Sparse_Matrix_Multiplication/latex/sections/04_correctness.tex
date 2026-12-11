@@ -1,0 +1,67 @@
+% !TeX root = ../main.tex
+\section{Correctness and Sanity Checks}\label{sec:correctness}
+\rubric{Implementation correctness}{60}{Correctness tests over shapes, densities, threads and schedules;
+dense and sparse agree; sanitizers.}
+
+\paragraph{Reference and tolerance.} Every variant is compared with a triple loop accumulated in double
+(\code{gemm_ref_double}; each product $a_{ik}b_{kj}$ of two floats is exact in double), which also returns
+$S_{ij}=\sum_k |a_{ik}b_{kj}|$. For a float32 dot product of length $K$ evaluated in \emph{any} order,
+with or without FMA, $|\hat c_{ij}-c_{ij}| \le \gamma_K S_{ij}$ with $\gamma_K = Ku/(1-Ku)$, $u=2^{-24}$
+\cite[\S3.1]{higham2002accuracy}. We accept $|\hat c_{ij}-c_{ij}| \le 2Ku\,S_{ij}$ (+\num{e-30} for
+all-zero rows), the worst-case bound with a factor-2 margin. Because it is relative to $S_{ij}$, not to
+$|c_{ij}|$, it remains meaningful under cancellation, and because it scales with $K$ it accommodates the
+reordering done by tiling and FMA without being loose for small $K$. The largest observed error is
+\csvq[2]{tests}{kind=worst_ratio}{passed} of the bound (a $K{=}1$ case, where the single float rounding of
+$a\cdot b$ costs up to $u$); an indexing bug or a dropped tail element produces errors of order
+$|ab|\sim 0.1$--1, i.e.\ $10^5\times$ the bound and more.
+
+\paragraph{What \code{make test} runs} (\code{scripts/validate.sh}, development CPUs 0/10 only;
+\cref{tab:tests}):
+\begin{itemize}[nosep]
+  \item \textbf{Shapes}: 12 edge-case shapes ($1{\times}1{\times}1$; $M$, $N$ or $K=1$; $7{\times}9{\times}13$;
+        exactly one $6{\times}16$ micro-tile; $129{\times}65{\times}130$; \dots) plus 16 random shapes in
+        $[1,160]^3$, so non-multiples of 8, of the micro-tile and of every block size occur.
+  \item \textbf{Dense}: scalar, SIMD, tiled with five tile configurations (including awkward
+        $M_C/K_C/N_C$ = 12/7/32, 6/1/16, 100/33/50) at 1, 2, 3, 4, 8, 9 threads; $C$ pre-filled with garbage.
+  \item \textbf{CSR}: densities 0 (all rows empty), 0.1, 2, 30 and 100\,\% over the three generators; scalar,
+        SIMD with tiles full/8/16/24/32/64/1000, both column-major kernels; 1--9 threads; \code{static},
+        \code{dynamic,1}, \code{dynamic,7}.
+  \item \textbf{Invariance and agreement}: every multi-thread or dynamic result must be \emph{bit-identical} to
+        the 1-thread result (\cref{sec:impl}); CSR must match tiled dense on the same matrix.
+  \item \textbf{CSR structure}: exact dense$\to$CSR$\to$dense round trip; \code{nnz} count; the validator accepts
+        every generated matrix and rejects 8 injected corruptions (bad \code{row_ptr[0]}, non-monotone
+        \code{row_ptr}, \code{nnz} mismatch, column $=K$ or negative, duplicate or unsorted columns, NaN).
+  \item \textbf{Generators}: seed determinism; density within $5\sigma$ (or one band width); power-law longest row
+        $\ge\min(K, 8\times\text{mean})$.
+  \item \textbf{Sanitizers} (ASan+UBSan, 12 shapes; TSan, below) and a \textbf{bench self-check}: every timed
+        process checks 64 random entries of its result under the same bound and emits no data on failure.
+\end{itemize}
+
+\begin{table}[tbp]
+  \centering\small
+  \caption{\code{make test} results (file: \code{data/tests.csv}, from \code{data/raw/tests/}).}\label{tab:tests}
+  \begin{tabular}{@{}lr@{}}
+    \toprule
+    Group & checks passed / run \\
+    \midrule
+    Generators (determinism, seed, density, skew) & \csvq{tests}{name=generators}{passed} / \csvq{tests}{name=generators}{total} \\
+    CSR round trip, nnz, validator & \csvq{tests}{name=csr_struct}{passed} / \csvq{tests}{name=csr_struct}{total} \\
+    Dense variants vs.\ reference (+ bitwise over threads) & \csvq{tests}{name=dense}{passed} / \csvq{tests}{name=dense}{total} \\
+    CSR variants vs.\ reference (+ bitwise, + vs.\ dense) & \csvq{tests}{name=sparse}{passed} / \csvq{tests}{name=sparse}{total} \\
+    \midrule
+    Total, main build & \csvq{tests}{name=total}{passed} / \csvq{tests}{name=total}{total} \\
+    ASan + UBSan build (12 shapes) & \csvq{tests}{name=asan}{passed} / \csvq{tests}{name=asan}{total} \\
+    TSan build, kernel groups (3 shapes, 1--2 threads) & \csvq{tests}{name=tsan}{passed} / \csvq{tests}{name=tsan}{total} \\
+    Benchmark smoke runs (with 64-point self-check) & \csvq{tests}{name=smoke}{passed} / \csvq{tests}{name=smoke}{total} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{ThreadSanitizer and libgomp.} TSan reported
+\csvq{tests}{kind=tsan_reports,name=kernels}{passed} races on the kernels, each pairing an access inside a
+parallel region with one by the master after it. GCC's libgomp is not TSan-instrumented, so TSan cannot see its
+barriers. The trivially race-free control program \code{src/tsan_control.c} (disjoint writes in a parallel-for,
+master reads after the join) is flagged too (\csvq{tests}{kind=tsan_reports,name=control}{passed} reports), so
+we treat the reports as false positives (no OpenMP-aware TSan/Archer is installed). Evidence of race-freedom is
+the ownership argument of \cref{sec:impl} plus the bitwise invariance checks at up to 9 threads. ASan and UBSan
+reported nothing.

@@ -1,0 +1,5 @@
+family,threads,points,rel_iqr_median_pct,rel_iqr_p90_pct
+dense,1,36,3.93751,23.816
+dense,8,36,22.2617,45.1192
+csr,1,36,6.13813,37.2387
+csr,8,36,10.0956,74.2555

@@ -1,0 +1,21 @@
+check-scalar: ok (no packed FP arithmetic; 3 scalar vfmadd*ss instructions)
+== 1. correctness suite (build/mmtest)
+A2 correctness suite
+shapes: 28, thread counts: 1 2 3 4 8 9
+  generators: determinism, seed, density, power-law skew         48 / 48     ok
+  CSR conversion round trip, nnz, validator (incl. 8 corruptions)   1954 / 1954   ok
+  dense scalar/simd/tiled vs double reference (+bitwise)       2156 / 2156   ok
+  CSR scalar/simd(tiles)/colB x threads x schedules (+bitwise, +vs dense)  45080 / 45080  ok
+worst observed error / bound: 0.486
+TOTAL: 49238 / 49238 checks passed
+== 2. ASan + UBSan
+== 3. ThreadSanitizer
+== 4. benchmark smoke runs
+
+== summary
+mmtest:      TOTAL: 49238 / 49238 checks passed
+asan+ubsan:  TOTAL: 22246 / 22246 checks passed, no sanitizer errors
+tsan:        1293 / 1293 checks passed; 173 reports on the kernels, 3 on the race-free control
+             -> libgomp false positives (uninstrumented barriers); not counted, see report
+smoke runs:  29 / 29 passed (each bench run verifies 64 sampled entries)
+ALL CHECKS PASSED

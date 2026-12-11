@@ -1,0 +1,74 @@
+% !TeX root = ../main.tex
+\section{Implementation}\label{sec:impl}
+\rubric{Implementation correctness}{60}{Dense and CSR kernels (with \cref{sec:correctness}); robust
+threading.}
+
+All kernels compute $C = A\,B$ with $A \in \mathbb{R}^{M\times K}$, $B \in \mathbb{R}^{K\times N}$ in
+float32, row-major, 64-byte-aligned buffers, and overwrite $C$. They live in two translation units so
+that the scalar and SIMD variants differ only in vector width (\cref{tab:kernels}).
+
+\begin{table}[tbp]
+  \centering\small
+  \caption{Kernels. \enquote{Scalar} variants are in \code{scalar_kernels.c}, compiled
+  \code{-O3 -march=native -fno-tree-vectorize -fno-tree-slp-vectorize}; \code{make check-scalar}
+  disassembles the object and fails on any packed arithmetic instruction (it finds only scalar
+  \code{vfmadd*ss}). SIMD variants are AVX2/FMA intrinsics in \code{simd_kernels.c}.}\label{tab:kernels}
+  \begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X@{}}
+    \toprule
+    Variant & Loop structure \\
+    \midrule
+    dense \code{scalar} & naive $i$-$k$-$j$: $C[i,:] \mathrel{+}= A[i,k]\,B[k,:]$, unit stride over $j$, scalar FMA \\
+    dense \code{simd}   & same loop, 8 lanes of $j$ per \code{_mm256_fmadd_ps}, masked tail (no scalar epilogue) \\
+    dense \code{tiled}  & Goto/BLIS structure \cite{goto2008anatomy,vanzee2015blis}: $B$ packed into
+                          $K_C\times N_C$ blocks of 16-wide panels, $A$ into $M_C\times K_C$ blocks of
+                          6-tall panels, a $6\times16$ register micro-kernel (12 \code{ymm} accumulators,
+                          2 loads + 6 broadcasts per 12 FMAs); $M_C{=}96$, $K_C{=}256$, $N_C{=}4096$ by
+                          default (packed $B$ panel $256\times16\times4$\,B $=$ \qty{16}{\kibi\byte} in L1d,
+                          $A$ block \qty{96}{\kibi\byte} in L2), all three are knobs \\
+    CSR \code{scalar}   & for each row $i$, for each nonzero $(k, a_{ik})$: $C[i,:] \mathrel{+}= a_{ik}\,B[k,:]$ \\
+    CSR \code{simd}, tile $w$ & $C[i, j{:}j{+}w]$ held in $w/8$ \code{ymm} registers while the row's nonzeros
+                          stream; $w\in\{8,16,32,64\}$; remainder in 8-wide and masked tiles \\
+    CSR \code{simd}, full & no register tile: per nonzero, load--FMA--store over the whole $C$ row (in L1) \\
+    CSR col-major $B$   & inner-product form $C[i,j] = \sum_p a_p\,B[\mathrm{col}_p, j]$ with $B$ stored by
+                          column; scalar, and AVX2 with \code{_mm256_i32gather_ps} over 8 nonzeros (\cref{sec:pitfall}) \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\paragraph{Why float32.} It doubles the lanes per \code{ymm} register and halves the bytes of $B$, $C$ and the
+values relative to float64, as in ML-style SpMM; indices are int32. Double precision is used only in the
+validation reference; we make no float64 performance claims (the float64 comparison was optional).
+
+\paragraph{CSR, conversion and validator.} \code{csr_from_dense} makes two passes over the dense matrix,
+parallel over rows: count the nonzeros per row, an $O(M)$ serial prefix sum into \code{row_ptr}, then fill
+\code{col}/\code{val} (each thread writes only the \code{[row_ptr[i], row_ptr[i+1])} ranges of its own
+rows). Its time includes allocating and first-touching the CSR arrays, as a real conversion would.
+\code{csr_validate} checks \code{row_ptr[0]=0}, monotonicity, \code{row_ptr[M]=nnz}, column range,
+strictly increasing columns within a row (sorted, no duplicates) and finite values.
+
+\paragraph{Generators.} All seeded and deterministic (per-row SplitMix64 streams); nonzeros are uniform in
+$[-1,1)$ and never exactly zero. \code{uniform}: each element nonzero with probability $d$.
+\code{powerlaw}: row $r$ gets $\approx x/(r{+}1)$ nonzeros (Zipf, $\alpha=1$), with $x$ found by
+water-filling so that the total matches $d\,MK$ under the cap $K$, rows in decreasing-length order (a
+degree-sorted matrix), columns drawn without replacement by selection sampling. \code{banded}: a dense
+diagonal band whose half-width is chosen so that its nonzero count is closest to $d\,MK$. $B$ is always
+dense uniform.
+
+\paragraph{Threading and why it is race-free.} Every kernel is one OpenMP parallel region over rows of
+$C$, and every element of $C$ is written by exactly one thread:
+\begin{itemize}[nosep]
+  \item naive dense and all CSR kernels: \code{omp for} over $i$; iteration $i$ writes only row $i$ of $C$
+        and reads only shared read-only data ($A$/CSR arrays, $B$). Dense uses \code{schedule(static)};
+        CSR uses \code{schedule(runtime)}, set to \code{static} or \code{dynamic,}$c$ per run
+        (\cref{sec:schedule}). Dynamic scheduling changes which thread computes a row, never the order of
+        the additions inside it.
+  \item tiled dense: thread $t$ owns a contiguous block of whole 6-row groups of $C$ (balanced to within
+        one group) and packs its own $A$ blocks into a private buffer. The packed $B$ block is shared: it is
+        filled cooperatively by an \code{omp for} over its 16-wide panels, whose implicit barrier
+        publishes it before any thread reads it, and an explicit barrier before the next fill guarantees
+        that no thread is still reading the old block. All threads execute the same $j_c$/$p_c$ loops, so
+        the barriers match.
+\end{itemize}
+Consequently each element's summation order is independent of the thread count and schedule, and the
+correctness suite requires \emph{bitwise} identical results for 1--9 threads and all schedules
+(\cref{sec:correctness}), which a lost update or a read of a half-filled packed block would break.

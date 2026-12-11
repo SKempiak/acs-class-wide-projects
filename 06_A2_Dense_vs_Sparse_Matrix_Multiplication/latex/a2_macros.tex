@@ -1,0 +1,65 @@
+%% Project-A2-only helpers. The CSV lookup helpers are the ones of the SSD report
+%% (03_SSD_Performance_Profiling/latex/ssd_macros.tex), copied here so that every number quoted
+%% in the text is read from data/<file>.csv at compile time; each degrades to \tbd (which warns in
+%% final mode) when its file or row is missing.
+
+% \anum[prec]{value}: fixed-point with thin-space thousands separators; empty/nan -> \tbd
+\newcommand{\anum}[2][0]{%
+  \edef\aV{#2}\def\aNA{nan}\def\aNAb{NA}\def\aInf{inf}%
+  \ifx\aV\empty\tbd\else\ifx\aV\aNA\tbd\else\ifx\aV\aNAb\tbd\else\ifx\aV\aInf$\infty$\else
+    \pgfmathprintnumber[fixed,fixed zerofill,precision=#1,1000 sep={\,}]{\aV}\fi\fi\fi\fi}
+
+% \csvget\macro{file}{k1=v1,k2=v2,...}{column}: raw value of the first row of data/<file>.csv
+% whose key columns all match (string comparison); \macro is empty if not found.
+% \csvq[prec]{file}{k=v,...}{column} typesets it.
+\makeatletter
+\def\a@split#1=#2\@nil{\edef\aKk{#1}\edef\aKv{#2}}
+\newcommand{\csvget}[4]{%
+  \def#1{}%
+  \IfFileExists{data/#2.csv}{%
+    \pgfplotstableread[col sep=comma]{data/#2.csv}\aKV
+    \pgfplotstablegetrowsof{\aKV}\pgfmathtruncatemacro\aNr{\pgfplotsretval-1}%
+    \def\aFound{}%
+    \pgfplotsforeachungrouped \aI in {0,...,\aNr}{%
+      \ifx\aFound\empty
+        \def\aMatch{1}%
+        \@for\aPair:=#3\do{%
+          \expandafter\a@split\aPair\@nil
+          \pgfplotstablegetelem{\aI}{\aKk}\of\aKV\let\aCa\pgfplotsretval
+          \ifx\aCa\aKv\else\def\aMatch{0}\fi}%
+        \if1\aMatch\edef\aFound{\aI}\fi
+      \fi}%
+    \ifx\aFound\empty\else
+      \pgfplotstablegetelem{\aFound}{#4}\of\aKV\let#1\pgfplotsretval
+    \fi}{}}
+\makeatother
+\newcommand{\csvq}[4][0]{\csvget\aQ{#2}{#3}{#4}\anum[#1]{\aQ}}
+% \csviqr[prec]{file}{k=v,...}{metric}: "median [q25, q75]" from <metric>_median/_q25/_q75
+\newcommand{\csviqr}[4][0]{\csvq[#1]{#2}{#3}{#4_median}\,{\scriptsize[\csvq[#1]{#2}{#3}{#4_q25},\,\csvq[#1]{#2}{#3}{#4_q75}]}}
+% \aratio[prec]{\a}{\b}: a/b of two raw values (e.g. from \csvget); \tbd if either is empty
+\newcommand{\aratio}[3][1]{%
+  \ifx#2\empty\tbd\else\ifx#3\empty\tbd\else
+    \begingroup\pgfkeys{/pgf/fpu=true,/pgf/fpu/output format=fixed}%
+    \pgfmathparse{#2/#3}\pgfmathprintnumber[fixed,precision=#1]{\pgfmathresult}\endgroup
+  \fi\fi}
+% \aprod[prec]{\a}{factor}: a*factor (e.g. percent); \tbd if empty
+\newcommand{\ascale}[3][1]{%
+  \ifx#2\empty\tbd\else
+    \begingroup\pgfkeys{/pgf/fpu=true,/pgf/fpu/output format=fixed}%
+    \pgfmathparse{#2*#3}\pgfmathprintnumber[fixed,precision=#1]{\pgfmathresult}\endgroup\fi}
+
+% ---- data-driven tables: \aload{file}, then \pgfplotsforeachungrouped \aR in {0,...,\aLast}
+\newcommand{\aload}[1]{%
+  \pgfplotstableread[col sep=comma]{data/#1.csv}\aT
+  \pgfplotstablegetrowsof{\aT}\pgfmathtruncatemacro\aLast{\pgfplotsretval-1}}
+
+% shorthand for kernels and units
+\newcommand{\gflops}{\,GFLOP/s}
+\newcommand{\gbs}{\,GB/s}
+\newcommand{\pct}{\,\%}
+
+% The verbatim prompt files (appendix B) contain UTF-8 punctuation that listings cannot set by
+% itself under pdflatex; map each character that occurs in them.
+\lstset{inputencoding=utf8, extendedchars=true,
+  literate={—}{{---}}1 {–}{{--}}1 {·}{{$\cdot$}}1 {×}{{$\times$}}1 {→}{{$\rightarrow$}}1
+           {≤}{{$\le$}}1 {≥}{{$\ge$}}1 {≈}{{$\approx$}}1 {³}{{$^3$}}1 {…}{{\dots}}1}

@@ -1,0 +1,2 @@
+tag,op,variant,layout,gen,M,N,K,density_req,density,nnz,threads,sched,chunk,tile,mc,kc,nc,rep,iters,time_s,gflops_useful,gflops_dense,conv_s,ghz,cycles,instr,llc_ref,llc_miss,thp_kb,rowmax,imb_static,cpus
+ws_perf,dense,simd,row,uniform,2048,2048,2048,1,1,4194304,1,static,0,0,96,256,4096,0,1,1.022064e+00,16.8090,16.8090,NA,NA,NA,NA,NA,NA,73728,2048,1.0000,1

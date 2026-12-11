@@ -1,0 +1,21 @@
+% !TeX root = ../main.tex
+\section{Conclusion}\label{sec:conclusion}
+\rubric{Report quality}{30}{Clear conclusions tied to the measurements.}
+
+Dense versus sparse is a contest between two very different machines hidden in the same core. The blocked
+dense kernel turns the core into an FMA engine running at about 80\,\% of its measured peak and is insensitive
+to matrix size up to \qty{192}{\mebi\byte} (\cref{sec:workingset}). CSR-SpMM turns it into a cache-streaming
+engine: its useful rate is set by moving one row of $B$ per nonzero through the cache hierarchy, about a sixth
+of the dense rate at 1 thread, and it gains less from threads (\cref{sec:scaling}). The cross-over density
+is, to first order, the ratio of the two rates (\cref{sec:roofline}): about
+\csvq[0]{crossover}{tag=sq,gen=uniform,threads=1}{crossover_pct}\,\% with one thread and
+\csvq[0]{crossover}{tag=sq,gen=uniform,threads=8}{crossover_pct}\,\% with eight for uniform matrices, higher
+for banded matrices that reuse $B$ rows (\cref{sec:breakeven}). Conversion is cheap unless $B$ is skinny and
+the matrix is used once (\cref{sec:conversion}).
+
+Three measurements changed what we would have written from first principles: the CSR register tile must be
+narrow for short rows and absent for long ones (\cref{sec:baselines}); \code{dynamic,1}, not a mid-size chunk,
+is the right schedule for degree-sorted power-law rows (\cref{sec:schedule}); and the DRAM roofline does not
+bound CSR at these sizes because $B$ lives in L3 (\cref{sec:roofline}). The most practical lesson is the
+negative one: the break-even point is a property of a pair of implementations, and a weak dense baseline or a
+vectorized-but-cache-hostile sparse kernel (\cref{sec:pitfall}) moves it by an order of magnitude.

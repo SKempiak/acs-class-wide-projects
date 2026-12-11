@@ -1,0 +1,32 @@
+% !TeX root = ../main.tex
+\section{Practical Recommendations}\label{sec:recommendations}
+\rubric{Report quality}{30}{Practical recommendations: when to use sparse, which kernel, thread count.}
+
+For float32 $C=AB$ on a desktop core of this class (all numbers from this report):
+\begin{enumerate}[nosep]
+  \item \textbf{Use CSR below roughly 10\,\% density, dense GEMM above roughly 20\,\%}, and measure in
+        between. The cross-over was \csvq[1]{crossover}{tag=sq,gen=uniform,threads=8}{crossover_pct}--\csvq[1]{crossover}{tag=sq,gen=uniform,threads=1}{crossover_pct}\,\%
+        for uniform sparsity, \csvq[1]{crossover}{tag=sq,gen=powerlaw,threads=8}{crossover_pct}--\csvq[1]{crossover}{tag=sq,gen=powerlaw,threads=1}{crossover_pct}\,\% for
+        power-law, and up to \csvq[0]{crossover}{tag=sq,gen=banded,threads=8}{crossover_pct}\,\% for banded matrices whose
+        rows reuse nearby $B$ rows. A \enquote{50\,\% sparse} matrix is not a sparse-format candidate: CSR was
+        3--4$\times$ slower there.
+  \item \textbf{With more threads, the dense side gains more}, so the cross-over moves down
+        (\csvq[1]{crossover}{tag=sq,gen=uniform,threads=1}{crossover_pct}\,\%$\to$\csvq[1]{crossover}{tag=sq,gen=uniform,threads=8}{crossover_pct}\,\%
+        uniform); decide with the thread count you will actually use.
+  \item \textbf{The dense baseline must be a blocked kernel.} Against the naive SIMD loop
+        (\csvq[1]{baseline}{op=dense,label=simd,n=2048}{gflops_median}\gflops{} at $n=2048$, 1T,
+        \csvq[0]{baseline}{op=dense,label=simd,n=2048}{time_ms_median}\,ms) CSR would appear to win at every
+        density we measured, even 50\,\%
+        (\csvq[0]{breakeven}{tag=sq,gen=uniform,threads=1,density_req=0.5}{t_csr_ms}\,ms); the cross-over is only
+        meaningful against a kernel near peak.
+  \item \textbf{CSR kernel:} vectorize across $N$ with row-major $B$ and $C$; keep a $C$-row tile in registers
+        (64 columns) when rows are short ($\lesssim$ 50 nonzeros), switch to the full-row form when they are
+        long. Never use column-major $B$ with gathers (\cref{sec:pitfall}).
+  \item \textbf{Threads:} use \code{schedule(dynamic,1)} for row-parallel SpMM; it costs nothing on uniform
+        rows and fixes the degree-sorted power-law case, where \code{static} gave
+        $\le$1.5$\times$ on 8 threads. Do not expect more than 2--5$\times$ from 8 threads for SpMM at low density:
+        it is limited by the shared cache and memory system; 4 threads already get most of it at 1\,\%.
+  \item \textbf{Conversion:} at $N\ge$ a few hundred, converting a dense matrix to CSR costs well under one
+        multiply and pays off within the first multiply below about 10\,\%. For skinny $B$ ($N=256$) and a
+        single use, charge it: the cross-over drops by about 40\,\%.
+\end{enumerate}

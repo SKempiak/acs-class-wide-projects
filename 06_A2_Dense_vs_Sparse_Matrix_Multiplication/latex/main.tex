@@ -1,0 +1,47 @@
+% Project A2 — Dense vs. Sparse Matrix Multiplication
+% Build: `latexmk` in this directory, or `make a2` from the repository root.
+\documentclass[11pt]{article}
+\input{../../00_common/latex/preamble}
+\addbibresource{local.bib}
+\input{../../00_common/latex/macros}
+\input{../../00_common/latex/system_info_tracka}
+\input{a2_macros}
+\usepackage{multicol}% two-column verbatim prompts in appendix B
+\renewcommand{\topfraction}{0.9}\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.07}\renewcommand{\floatpagefraction}{0.8}
+\setcounter{topnumber}{3}\setcounter{bottomnumber}{2}\setcounter{totalnumber}{4}
+
+\title{Project A2: Dense vs.\ Sparse Matrix Multiplication}
+\author{\acsauthor\\[2pt]\small\acscourse\\\small\href{mailto:\acsemail}{\acsemail}}
+\date{December 11, 2026}
+
+\begin{document}
+\maketitle
+
+\input{sections/00_abstract}
+
+\ifacsdraft\setcounter{tocdepth}{1}{\small\tableofcontents}\clearpage\fi
+
+\input{sections/01_introduction}
+\input{sections/02_methodology}
+\input{sections/03_implementation}
+\input{sections/04_correctness}
+\input{sections/05_baselines}
+\input{sections/06_scaling}
+\input{sections/07_breakeven}
+\input{sections/08_working_set}
+\input{sections/09_roofline}
+\input{sections/10_conversion}
+\input{sections/11_pitfall}
+\input{sections/12_anomalies_limitations}
+\input{sections/13_recommendations}
+\input{sections/14_ai_use}
+\input{sections/15_conclusion}
+
+\printbibliography
+
+\appendix
+\input{sections/A_reproducibility}
+\input{sections/B_prompts}
+
+\end{document}

@@ -1,0 +1,8 @@
+A2 correctness suite
+shapes: 28, thread counts: 1 2 3 4 8 9
+  generators: determinism, seed, density, power-law skew         48 / 48     ok
+  CSR conversion round trip, nnz, validator (incl. 8 corruptions)   1954 / 1954   ok
+  dense scalar/simd/tiled vs double reference (+bitwise)       2156 / 2156   ok
+  CSR scalar/simd(tiles)/colB x threads x schedules (+bitwise, +vs dense)  45080 / 45080  ok
+worst observed error / bound: 0.486
+TOTAL: 49238 / 49238 checks passed

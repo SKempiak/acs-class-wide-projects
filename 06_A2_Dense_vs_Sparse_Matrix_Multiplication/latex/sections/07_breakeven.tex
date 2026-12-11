@@ -1,0 +1,159 @@
+% !TeX root = ../main.tex
+\section{Density Break-Even}\label{sec:breakeven}
+\rubric{Break-even and roofline analysis}{45}{Quantitative cross-over (interpolated, 1T and 8T), and why it
+moves.}
+
+\begin{hypothesis}
+  Dense tiled GEMM costs $t_d = 2MNK/P_d$ independent of density, with $P_d\approx$ 120\gflops{} (1T) and
+  $\approx$600\gflops{} (8T) measured in \cref{sec:scaling}. CSR costs $t_s = 2dMKN/P_s(d)$ with the
+  useful rate $P_s$ of 15--25\gflops{} (1T) and 50--80\gflops{} (8T) from \cref{sec:baselines,sec:scaling}.
+  They are equal at $d^\ast = P_s/P_d$: about $20/120\approx 15\,\%$ for one thread but only
+  $70/600\approx 10\,\%$ for eight, because dense GEMM gains $\sim$5$\times$ from threads and SpMM, being
+  bandwidth-bound, gains less. So we predict the cross-over moves to \emph{lower} density with more
+  threads. $N$ multiplies both costs, so $d^\ast$ should be insensitive to it. Banded rows reuse neighbouring
+  $B$ rows in cache and should favour CSR; power-law skew matters only with threads.
+\end{hypothesis}
+
+\begin{knobs}
+  Square  & $M=N=K=2048$; uniform at $d \in \{0.1,0.2,0.5,1,2,5,10,20,30,50\}\,\%$; power-law and banded at
+            $\{0.1,0.5,1,2,5,10,20,50\}\,\%$ \\
+  Rectangular & $M=K=4096$, $N=256$ (tall $A$, skinny $B$, as in GNN feature aggregation), uniform, 10 densities \\
+  Kernels & dense tiled (same dense $A$, zeros included); CSR SIMD tile 64 and full row, best per point;
+            \code{dynamic,1}; conversion timed in every CSR repetition \\
+  Threads & 1 and 8; 5 interleaved repetitions; counters (master thread) on \\
+  Script  & \code{scripts/run.sh breakeven} \\
+\end{knobs}
+
+\pgfplotsset{beplot/.style={acs, xlabel={density $d$ (\%)}, height=0.7\linewidth,
+  legend style={font=\scriptsize}, log basis x=10}}
+\pgfplotsset{ratplot/.style={beplot, ylabel={$t_\text{CSR}/t_\text{dense}$}, legend pos=north west}}
+\begin{figure}[tbp]
+  \centering
+  \csvget\cxA{crossover}{tag=sq,gen=uniform,threads=1}{crossover_pct}%
+  \csvget\cxB{crossover}{tag=sq,gen=uniform,threads=8}{crossover_pct}%
+  \IfDataExists{breakeven}{%
+  \begin{subfigure}[t]{0.49\linewidth}
+    \begin{tikzpicture}
+      \begin{axis}[xmode=log, ymode=log, beplot, ylabel={time per multiply (ms)}, legend pos=north west]
+        \addplot+[mark=none, thick, blue] table[x expr=\thisrow{density}*100, y=t_dense_ms, only if={tag}{sq}, only if={gen}{uniform}, only if={threads}{1}] {data/breakeven.csv}; \addlegendentry{dense tiled, 1T}
+        \addplot+[mark=*, blue, error bars/.cd, y dir=both, y explicit] table[x expr=\thisrow{density}*100, y=t_csr_ms, y error plus expr={\thisrow{t_csr_q75}-\thisrow{t_csr_ms}}, y error minus expr={\thisrow{t_csr_ms}-\thisrow{t_csr_q25}}, only if={tag}{sq}, only if={gen}{uniform}, only if={threads}{1}] {data/breakeven.csv}; \addlegendentry{CSR best, 1T}
+        \addplot+[mark=none, thick, red] table[x expr=\thisrow{density}*100, y=t_dense_ms, only if={tag}{sq}, only if={gen}{uniform}, only if={threads}{8}] {data/breakeven.csv}; \addlegendentry{dense tiled, 8T}
+        \addplot+[mark=square*, red, error bars/.cd, y dir=both, y explicit] table[x expr=\thisrow{density}*100, y=t_csr_ms, y error plus expr={\thisrow{t_csr_q75}-\thisrow{t_csr_ms}}, y error minus expr={\thisrow{t_csr_ms}-\thisrow{t_csr_q25}}, only if={tag}{sq}, only if={gen}{uniform}, only if={threads}{8}] {data/breakeven.csv}; \addlegendentry{CSR best, 8T}
+        \ifx\cxA\empty\else\acsvline{\cxA}{1T: \pgfmathprintnumber[fixed,precision=1]{\cxA}\,\%}\fi
+        \ifx\cxB\empty\else\acsvline{\cxB}{8T: \pgfmathprintnumber[fixed,precision=1]{\cxB}\,\%}\fi
+      \end{axis}
+    \end{tikzpicture}
+    \caption{Time; dashed lines: interpolated cross-overs.}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.49\linewidth}
+    \begin{tikzpicture}
+      \begin{axis}[xmode=log, ymode=log, beplot, ylabel={GFLOP/s}, legend pos=south east]
+        \addplot+[mark=*, blue] table[x expr=\thisrow{density}*100, y=gflops_useful_csr, only if={tag}{sq}, only if={gen}{uniform}, only if={threads}{1}] {data/breakeven.csv}; \addlegendentry{CSR useful, 1T}
+        \addplot+[mark=square*, red] table[x expr=\thisrow{density}*100, y=gflops_useful_csr, only if={tag}{sq}, only if={gen}{uniform}, only if={threads}{8}] {data/breakeven.csv}; \addlegendentry{CSR useful, 8T}
+        \addplot+[mark=o, blue, dashed] table[x expr=\thisrow{density}*100, y=gflops_dense_csr, only if={tag}{sq}, only if={gen}{uniform}, only if={threads}{1}] {data/breakeven.csv}; \addlegendentry{CSR dense-equiv., 1T}
+        \addplot+[mark=square, red, dashed] table[x expr=\thisrow{density}*100, y=gflops_dense_csr, only if={tag}{sq}, only if={gen}{uniform}, only if={threads}{8}] {data/breakeven.csv}; \addlegendentry{CSR dense-equiv., 8T}
+        \addplot+[mark=none, thick, blue] table[x expr=\thisrow{density}*100, y=gflops_dense_dense, only if={tag}{sq}, only if={gen}{uniform}, only if={threads}{1}] {data/breakeven.csv}; \addlegendentry{dense tiled, 1T}
+        \addplot+[mark=none, thick, red] table[x expr=\thisrow{density}*100, y=gflops_dense_dense, only if={tag}{sq}, only if={gen}{uniform}, only if={threads}{8}] {data/breakeven.csv}; \addlegendentry{dense tiled, 8T}
+      \end{axis}
+    \end{tikzpicture}
+    \caption{Useful ($2\,\mathrm{nnz}N/t$) and dense-equivalent ($2MNK/t$) GFLOP/s.}
+  \end{subfigure}}
+  \caption{Density break-even, $2048^3$, uniform sparsity (medians; IQR bars on CSR). Sparse wins left of the
+  cross-over, where its dense-equivalent rate exceeds the dense kernel's.}\label{fig:breakeven}
+\end{figure}
+
+\begin{figure}[tbp]
+  \centering
+  \IfDataExists{breakeven}{%
+  \begin{subfigure}[t]{0.49\linewidth}
+    \begin{tikzpicture}
+      \begin{axis}[xmode=log, ymode=log, ratplot, title={\small 1 thread}]
+        \addplot[black, densely dashed, domain=0.08:60, samples=2] {1}; \addlegendentry{break-even}
+        \addplot+[mark=*] table[x expr=\thisrow{density}*100, y expr=\thisrow{t_csr_ms}/\thisrow{t_dense_ms}, only if={tag}{sq}, only if={gen}{uniform}, only if={threads}{1}] {data/breakeven.csv}; \addlegendentry{uniform $2048^3$}
+        \addplot+[mark=square*] table[x expr=\thisrow{density}*100, y expr=\thisrow{t_csr_ms}/\thisrow{t_dense_ms}, only if={tag}{sq}, only if={gen}{powerlaw}, only if={threads}{1}] {data/breakeven.csv}; \addlegendentry{power-law $2048^3$}
+        \addplot+[mark=triangle*] table[x expr=\thisrow{density}*100, y expr=\thisrow{t_csr_ms}/\thisrow{t_dense_ms}, only if={tag}{sq}, only if={gen}{banded}, only if={threads}{1}] {data/breakeven.csv}; \addlegendentry{banded $2048^3$}
+        \addplot+[mark=diamond*] table[x expr=\thisrow{density}*100, y expr=\thisrow{t_csr_ms}/\thisrow{t_dense_ms}, only if={tag}{rect}, only if={gen}{uniform}, only if={threads}{1}] {data/breakeven.csv}; \addlegendentry{uniform $4096{\times}4096{\cdot}256$}
+      \end{axis}
+    \end{tikzpicture}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.49\linewidth}
+    \begin{tikzpicture}
+      \begin{axis}[xmode=log, ymode=log, ratplot, title={\small 8 threads}]
+        \addplot[black, densely dashed, domain=0.08:60, samples=2] {1};
+        \addplot+[mark=*] table[x expr=\thisrow{density}*100, y expr=\thisrow{t_csr_ms}/\thisrow{t_dense_ms}, only if={tag}{sq}, only if={gen}{uniform}, only if={threads}{8}] {data/breakeven.csv};
+        \addplot+[mark=square*] table[x expr=\thisrow{density}*100, y expr=\thisrow{t_csr_ms}/\thisrow{t_dense_ms}, only if={tag}{sq}, only if={gen}{powerlaw}, only if={threads}{8}] {data/breakeven.csv};
+        \addplot+[mark=triangle*] table[x expr=\thisrow{density}*100, y expr=\thisrow{t_csr_ms}/\thisrow{t_dense_ms}, only if={tag}{sq}, only if={gen}{banded}, only if={threads}{8}] {data/breakeven.csv};
+        \addplot+[mark=diamond*] table[x expr=\thisrow{density}*100, y expr=\thisrow{t_csr_ms}/\thisrow{t_dense_ms}, only if={tag}{rect}, only if={gen}{uniform}, only if={threads}{8}] {data/breakeven.csv};
+      \end{axis}
+    \end{tikzpicture}
+  \end{subfigure}}
+  \caption{Sparse-to-dense time ratio for the three structures and the rectangular shape (below 1: sparse
+  wins).}\label{fig:breakeven-struct}
+\end{figure}
+
+\begin{table}[tbp]
+  \centering\small
+  \caption{Interpolated cross-over density $d^\ast$ (linear interpolation of $\log(t_\text{CSR}/t_\text{dense})$
+  against $\log d$ between the two measured densities that bracket 1), without and with one dense$\to$CSR
+  conversion charged to the sparse side (file \code{data/crossover.csv}).}\label{tab:crossover}
+  \newcommand{\crow}[3]{#1 & #2 & \csvq[2]{crossover}{#3,threads=1}{crossover_pct} & \csvq[2]{crossover}{#3,threads=8}{crossover_pct}
+     & \csvq[2]{crossover}{#3,threads=1}{crossover_with_conv_pct} & \csvq[2]{crossover}{#3,threads=8}{crossover_with_conv_pct} \\}
+  \begin{tabular}{@{}llrrrr@{}}
+    \toprule
+    & & \multicolumn{2}{c}{$d^\ast$ (\%), kernel only} & \multicolumn{2}{c}{$d^\ast$ (\%), incl.\ conversion} \\
+    \cmidrule(lr){3-4}\cmidrule(l){5-6}
+    Shape & Structure & 1T & 8T & 1T & 8T \\
+    \midrule
+    \crow{$2048^3$}{uniform}{tag=sq,gen=uniform}
+    \crow{$2048^3$}{power-law}{tag=sq,gen=powerlaw}
+    \crow{$2048^3$}{banded}{tag=sq,gen=banded}
+    \crow{$4096{\times}4096$, $N{=}256$}{uniform}{tag=rect,gen=uniform}
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{Result: the cross-over (\cref{fig:breakeven}, \cref{tab:crossover}).} For the uniform
+$2048^3$ case, sparse wins below $d^\ast=$ \csvq[1]{crossover}{tag=sq,gen=uniform,threads=1}{crossover_pct}\,\% with
+one thread and below \csvq[1]{crossover}{tag=sq,gen=uniform,threads=8}{crossover_pct}\,\% with eight, close to the
+predicted 15\,\% and 10\,\%, and it moves in the predicted direction. The mechanism is visible in the right panel:
+the dense kernel's rate is flat in density
+(\csvq{breakeven}{tag=sq,gen=uniform,threads=1,density_req=0.01}{gflops_dense_dense}\gflops{} at 1T,
+\csvq{breakeven}{tag=sq,gen=uniform,threads=8,density_req=0.01}{gflops_dense_dense}\gflops{} at 8T), while CSR's
+useful rate stays between 11 and 25\gflops{} with one thread and between 16 and 150\gflops{} with eight
+(rising with density as the per-row overhead is amortized). At 8 threads dense GEMM got
+\csvget\aA{breakeven}{tag=sq,gen=uniform,threads=8,density_req=0.1}{t_dense_ms}%
+\csvget\aB{breakeven}{tag=sq,gen=uniform,threads=1,density_req=0.1}{t_dense_ms}%
+\aratio{\aB}{\aA}$\times$ faster but CSR at 10\,\% only
+\csvget\aC{breakeven}{tag=sq,gen=uniform,threads=8,density_req=0.1}{t_csr_ms}%
+\csvget\aD{breakeven}{tag=sq,gen=uniform,threads=1,density_req=0.1}{t_csr_ms}%
+\aratio{\aD}{\aC}$\times$; since $d^\ast = P_s/P_d$, the cross-over drops by the ratio of the two scalings.
+At 0.1\,\% sparse is
+\csvq{breakeven}{tag=sq,gen=uniform,threads=1,density_req=0.001}{ratio_dense_over_csr}$\times$ faster (1T),
+far less than $1/d=1000$: with two nonzeros per row, writing the \qty{8}{\kibi\byte} row of $C$ dominates. \csvget\aE{breakeven}{tag=sq,gen=uniform,threads=1,density_req=0.5}{t_csr_ms}%
+\csvget\aF{breakeven}{tag=sq,gen=uniform,threads=1,density_req=0.5}{t_dense_ms}%
+At 50\,\% the sparse kernel is \aratio{\aE}{\aF}$\times$ slower than dense (1T): above the cross-over, CSR is a pessimization.
+
+\paragraph{Structure and shape (\cref{fig:breakeven-struct}).} \emph{Banded} matrices are the friendliest:
+consecutive rows touch overlapping rows of $B$, which stay in L1/L2, so CSR keeps
+\csvq{breakeven}{tag=sq,gen=banded,threads=1,density_req=0.1}{gflops_useful_csr}\gflops{} useful at 10\,\% (1T)
+and the cross-over rises to \csvq[1]{crossover}{tag=sq,gen=banded,threads=1}{crossover_pct}\,\% (1T) and
+\csvq[1]{crossover}{tag=sq,gen=banded,threads=8}{crossover_pct}\,\% (8T). This is the one case where the
+cross-over does \emph{not} drop with threads. Two effects add up: banded SpMM reuses $B$ rows from private
+caches and so scales well (\csvget\aG{breakeven}{tag=sq,gen=banded,threads=1,density_req=0.1}{t_csr_ms}%
+\csvget\aH{breakeven}{tag=sq,gen=banded,threads=8,density_req=0.1}{t_csr_ms}\aratio{\aG}{\aH}$\times$ at
+10\,\%), and the dense reference in the banded 8-thread runs happened to run at a lower clock
+(\csvq[2]{breakeven}{tag=sq,gen=banded,threads=8,density_req=0.1}{ghz_dense}\,GHz vs.\
+\csvq[2]{breakeven}{tag=sq,gen=uniform,threads=8,density_req=0.1}{ghz_dense}\,GHz in the uniform runs, the
+same kernel on the same-size matrix), which makes dense \csvq[1]{breakeven}{tag=sq,gen=banded,threads=8,density_req=0.1}{t_dense_ms}
+instead of \csvq[1]{breakeven}{tag=sq,gen=uniform,threads=8,density_req=0.1}{t_dense_ms}\,ms. We cannot
+separate the two with this data, so we only claim that structure with $B$-row locality keeps $d^\ast$ high
+with threads, not that it raises it. The \emph{power-law} matrix crosses at
+\csvq[1]{crossover}{tag=sq,gen=powerlaw,threads=1}{crossover_pct}\,\% (1T) and
+\csvq[1]{crossover}{tag=sq,gen=powerlaw,threads=8}{crossover_pct}\,\% (8T); with \code{dynamic,1} its static
+imbalance of up to \csvq[1]{breakeven}{tag=sq,gen=powerlaw,threads=8,density_req=0.001}{imb_static} no longer
+costs scaling (\cref{sec:schedule}). The \emph{rectangular} shape ($N=256$) crosses at
+\csvq[1]{crossover}{tag=rect,gen=uniform,threads=1}{crossover_pct}\,\% (1T) and
+\csvq[1]{crossover}{tag=rect,gen=uniform,threads=8}{crossover_pct}\,\% (8T), close to the square case as predicted. The cross-over is thus set mainly by density and by the
+$B$-row reuse the structure allows.
+Some 8-thread points are noisy (e.g.\ uniform 30\,\%, where CSR measured faster than at 20\,\%;
+\cref{sec:anomalies}); the interpolation uses the first bracketing pair, so such points do not move $d^\ast$.

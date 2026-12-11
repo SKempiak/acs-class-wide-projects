@@ -1,0 +1,75 @@
+% !TeX root = ../main.tex
+\section{Conversion Cost and Amortization}\label{sec:conversion}
+\rubric{Break-even and roofline analysis}{45}{Dense-to-sparse conversion cost and when it is amortized.}
+
+\begin{hypothesis}
+  \code{csr_from_dense} reads the whole dense matrix twice ($2\times4MK$ bytes, \qty{32}{\mebi\byte} at
+  $2048^2$) and writes $8\,\mathrm{nnz}$ bytes, so its time is roughly constant in density, about
+  \qty{1.5}{\milli\second} at the measured $\sim$\qty{24}{\giga\byte\per\second} single-thread bandwidth, plus
+  first-touch page faults for the new arrays, which grow with nnz. One SpMM with $N=2048$ costs far more
+  (milliseconds to hundreds of ms), so conversion should be a small fraction of one multiply at
+  $N=2048$, and a much larger one for small $N$ (the $N=256$ shape). If the matrix arrives dense, converting
+  pays off after $n^\ast = t_\text{conv}/(t_\text{dense}-t_\text{CSR})$ multiplies, which we expect to be
+  $\le 1$ well below $d^\ast$ and to diverge as $d\to d^\ast$.
+\end{hypothesis}
+
+\begin{figure}[tbp]
+  \centering
+  \IfDataExists{breakeven}{%
+  \begin{subfigure}[t]{0.49\linewidth}
+    \begin{tikzpicture}
+      \begin{axis}[acs, xmode=log, ymode=log, height=0.7\linewidth, xlabel={density $d$ (\%)},
+          ylabel={$t_\text{conv}/t_\text{CSR}$ (one multiply)}, legend pos=north west, legend style={font=\scriptsize}]
+        \addplot+[mark=*] table[x expr=\thisrow{density}*100, y=conv_over_spmm, only if={tag}{sq}, only if={gen}{uniform}, only if={threads}{1}] {data/breakeven.csv}; \addlegendentry{$2048^3$, 1T}
+        \addplot+[mark=square*] table[x expr=\thisrow{density}*100, y=conv_over_spmm, only if={tag}{sq}, only if={gen}{uniform}, only if={threads}{8}] {data/breakeven.csv}; \addlegendentry{$2048^3$, 8T}
+        \addplot+[mark=triangle*] table[x expr=\thisrow{density}*100, y=conv_over_spmm, only if={tag}{rect}, only if={gen}{uniform}, only if={threads}{1}] {data/breakeven.csv}; \addlegendentry{$N{=}256$, 1T}
+        \addplot+[mark=diamond*] table[x expr=\thisrow{density}*100, y=conv_over_spmm, only if={tag}{rect}, only if={gen}{uniform}, only if={threads}{8}] {data/breakeven.csv}; \addlegendentry{$N{=}256$, 8T}
+      \end{axis}
+    \end{tikzpicture}
+    \caption{Conversion time relative to one SpMM.}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.49\linewidth}
+    \begin{tikzpicture}
+      \begin{axis}[acs, xmode=log, ymode=log, height=0.7\linewidth, xlabel={density $d$ (\%)},
+          ylabel={multiplies to amortize, $n^\ast$}, legend pos=north west, legend style={font=\scriptsize}]
+        \addplot[black, densely dashed, domain=0.08:60, samples=2] {1}; \addlegendentry{$n^\ast=1$}
+        \addplot+[mark=*] table[x expr=\thisrow{density}*100, y=amortize_n, only if={tag}{sq}, only if={gen}{uniform}, only if={threads}{1}] {data/breakeven.csv}; \addlegendentry{$2048^3$, 1T}
+        \addplot+[mark=square*] table[x expr=\thisrow{density}*100, y=amortize_n, only if={tag}{sq}, only if={gen}{uniform}, only if={threads}{8}] {data/breakeven.csv}; \addlegendentry{$2048^3$, 8T}
+        \addplot+[mark=triangle*] table[x expr=\thisrow{density}*100, y=amortize_n, only if={tag}{rect}, only if={gen}{uniform}, only if={threads}{1}] {data/breakeven.csv}; \addlegendentry{$N{=}256$, 1T}
+        \addplot+[mark=diamond*] table[x expr=\thisrow{density}*100, y=amortize_n, only if={tag}{rect}, only if={gen}{uniform}, only if={threads}{8}] {data/breakeven.csv}; \addlegendentry{$N{=}256$, 8T}
+      \end{axis}
+    \end{tikzpicture}
+    \caption{$n^\ast = t_\text{conv}/(t_\text{dense}-t_\text{CSR})$; points where sparse never wins are omitted.}
+  \end{subfigure}}
+  \caption{Dense$\to$CSR conversion (same thread count as the multiply), uniform sparsity.}\label{fig:conversion}
+\end{figure}
+
+\paragraph{Result (\cref{fig:conversion}).} Conversion of the $2048^2$ matrix takes
+\csvq[1]{breakeven}{tag=sq,gen=uniform,threads=1,density_req=0.001}{conv_ms}\,ms at 0.1\,\% and grows to
+\csvq[1]{breakeven}{tag=sq,gen=uniform,threads=1,density_req=0.5}{conv_ms}\,ms at 50\,\% (1T), so our
+hypothesis of a density-independent, bandwidth-bound scan is only right at low density. The growth is not
+the extra output (at 50\,\% that is \qty{16}{\mebi\byte}, $<$\qty{1}{\milli\second} of bandwidth): the banded
+matrix, with the \emph{same} nnz but perfectly predictable \code{if (a[k] != 0)} branches in the fill pass,
+converts in \csvq[1]{breakeven}{tag=sq,gen=banded,threads=1,density_req=0.5}{conv_ms}\,ms at 50\,\%. The
+cost is branch mispredictions on random sparsity, worst at $d=50\,\%$; a branch-free fill (compress-store
+of a comparison mask) would fix that, but we did not implement it. With 8 threads conversion takes
+\csvq[1]{breakeven}{tag=sq,gen=uniform,threads=8,density_req=0.01}{conv_ms}--\csvq[1]{breakeven}{tag=sq,gen=uniform,threads=8,density_req=0.5}{conv_ms}\,ms.
+
+At $N=2048$ conversion is cheap relative to one multiply wherever sparse is worth using: from
+\csvq[2]{breakeven}{tag=sq,gen=uniform,threads=1,density_req=0.01}{conv_over_spmm} SpMMs at 1\,\% to
+\csvq[2]{breakeven}{tag=sq,gen=uniform,threads=1,density_req=0.1}{conv_over_spmm} at 10\,\% (1T), and
+the matrix pays for its conversion within the \emph{first} multiply up to 10\,\% ($n^\ast =$
+\csvq[2]{breakeven}{tag=sq,gen=uniform,threads=1,density_req=0.1}{amortize_n} at 1T,
+\csvq[2]{breakeven}{tag=sq,gen=uniform,threads=8,density_req=0.1}{amortize_n} at 8T). Charging one conversion to
+the sparse side lowers $d^\ast$ only slightly, e.g.\ to
+\csvq[1]{crossover}{tag=sq,gen=uniform,threads=1}{crossover_with_conv_pct}\,\% (1T) (\cref{tab:crossover}).
+The skinny shape is different: with $N=256$ one SpMM is cheap, and converting the $4096^2$ matrix costs
+\csvq[0]{breakeven}{tag=rect,gen=uniform,threads=1,density_req=0.001}{conv_over_spmm} SpMMs at 0.1\,\% (1T).
+Dense GEMM is still slower than conversion plus one SpMM there ($n^\ast<1$), but the single-use cross-over
+drops from \csvq[1]{crossover}{tag=rect,gen=uniform,threads=1}{crossover_pct}\,\% to
+\csvq[1]{crossover}{tag=rect,gen=uniform,threads=1}{crossover_with_conv_pct}\,\% (1T) and from
+\csvq[1]{crossover}{tag=rect,gen=uniform,threads=8}{crossover_pct}\,\% to
+\csvq[1]{crossover}{tag=rect,gen=uniform,threads=8}{crossover_with_conv_pct}\,\% (8T), and at 10\,\% with 8
+threads it takes \csvq[1]{breakeven}{tag=rect,gen=uniform,threads=8,density_req=0.1}{amortize_n}
+multiplies to amortize. \emph{Conversion matters when $N$ is small relative to $K$ and the matrix is used
+once}; for repeated use (iterative solvers, GNN layers over epochs) it is negligible.

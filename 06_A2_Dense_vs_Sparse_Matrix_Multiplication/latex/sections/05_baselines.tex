@@ -1,0 +1,98 @@
+% !TeX root = ../main.tex
+\section{Baselines: Scalar vs.\ SIMD, One Thread}\label{sec:baselines}
+\rubric{Experimental design}{35}{Correctness and baselines: scalar and SIMD single-thread baselines.}
+
+\begin{hypothesis}
+  \emph{Dense.} The scalar $i$-$k$-$j$ loop does one FMA per element of $C$ per $k$ plus two loads and one
+  store; with one store port it cannot exceed $\sim$1 FMA/cycle $=$ 2 FLOP/cycle ($\approx$\qty{9}{\giga
+  FLOP\per\second} at 4.7\,GHz). The same loop with 8 lanes is limited by the same port count, so up to
+  $8\times$ faster \emph{if} $B$ is in cache; but a row of $C$ needs all of $B$ (\qty{4}{\mebi\byte} at
+  $n{=}1024$, \qty{16}{\mebi\byte} at 2048), streamed from L3/DRAM once per row of $A$ at
+  $\approx$2 bytes per FLOP, so at $n=2048$ we expect the naive SIMD loop to be bandwidth-bound at
+  $\sim$\qty{12}{\giga FLOP\per\second} (24\,GB/s $/$ 2\,B/FLOP), a speedup of only 2--3$\times$. The tiled
+  kernel keeps operands in registers/L1/L2 and should reach 75--90\,\% of the measured FMA peak
+  ($\approx$\qty{150}{\giga FLOP\per\second}), i.e.\ $\ge 20\times$ the scalar loop.
+  \emph{CSR.} Per nonzero the kernel streams one $B$ row; the scalar version is limited like the scalar
+  dense loop ($\sim$5--9\gflops), SIMD by L2/L3 bandwidth for $B$ rows, so a 3--5$\times$ gain. A
+  register tile should help when it saves the load/store of $C$ per nonzero (many nonzeros per row), but
+  very narrow tiles re-read each row's indices $N/w$ times.
+\end{hypothesis}
+
+\begin{knobs}
+  Fixed  & 1 thread on core 1; uniform random $A$; 5 interleaved repetitions \\
+  Dense  & $n = M = N = K \in \{1024, 2048\}$; scalar, simd (naive), tiled ($M_C,K_C,N_C = 96, 256, 4096$) \\
+  CSR    & $n=2048$, $d \in \{1\,\%, 10\,\%\}$; scalar; SIMD with tile $w \in \{8,16,32,64,\text{full}\}$ \\
+  Script & \code{scripts/run.sh baseline} \\
+\end{knobs}
+
+\begin{table}[tbp]
+  \centering\small
+  \caption{Single-thread baselines: median time [IQR] and useful GFLOP/s; speedup relative to the
+  scalar variant of the same kernel and size (file \code{data/baseline.csv}).}\label{tab:baseline}
+  \newcommand{\brow}[5]{#1 & \csviqr[1]{baseline}{#2}{time_ms} & \csvq[1]{baseline}{#2}{gflops_median} &
+    \csvq[1]{baseline}{#2}{speedup_vs_scalar}$\times$ \\}
+  \begin{tabular}{@{}lrrr@{}}
+    \toprule
+    Kernel & time (ms) & GFLOP/s & speedup \\
+    \midrule
+    \brow{dense scalar, $n{=}1024$}{op=dense,label=scalar,n=1024}{}{}{}
+    \brow{dense simd (naive), $n{=}1024$}{op=dense,label=simd,n=1024}{}{}{}
+    \brow{dense tiled, $n{=}1024$}{op=dense,label=tiled,n=1024}{}{}{}
+    \midrule
+    \brow{dense scalar, $n{=}2048$}{op=dense,label=scalar,n=2048}{}{}{}
+    \brow{dense simd (naive), $n{=}2048$}{op=dense,label=simd,n=2048}{}{}{}
+    \brow{dense tiled, $n{=}2048$}{op=dense,label=tiled,n=2048}{}{}{}
+    \midrule
+    \brow{CSR scalar, $d{=}1\,\%$}{op=csr,label=scalar,density_req=0.01}{}{}{}
+    \brow{CSR SIMD tile 64, $d{=}1\,\%$}{op=csr,label=simd-64,density_req=0.01}{}{}{}
+    \brow{CSR SIMD full row, $d{=}1\,\%$}{op=csr,label=simd-full,density_req=0.01}{}{}{}
+    \midrule
+    \brow{CSR scalar, $d{=}10\,\%$}{op=csr,label=scalar,density_req=0.1}{}{}{}
+    \brow{CSR SIMD tile 64, $d{=}10\,\%$}{op=csr,label=simd-64,density_req=0.1}{}{}{}
+    \brow{CSR SIMD full row, $d{=}10\,\%$}{op=csr,label=simd-full,density_req=0.1}{}{}{}
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[tbp]
+  \centering
+  \IfDataExists{baseline_csr}{%
+  \begin{tikzpicture}
+    \begin{axis}[acs, width=0.75\linewidth, height=0.36\linewidth, ybar, bar width=8pt,
+        symbolic x coords={scalar,simd-8,simd-16,simd-32,simd-64,simd-full}, xtick={scalar,simd-8,simd-16,simd-32,simd-64,simd-full},
+        xticklabels={scalar,{$w{=}8$},{$w{=}16$},{$w{=}32$},{$w{=}64$},full row},
+        xlabel={CSR variant (SIMD: register-tile width $w$ in columns of $C$)}, ylabel={useful GFLOP/s},
+        ymin=0, legend pos=north west, enlarge x limits=0.1]
+      \addplot+[iqr bars] table[x=label, y=gflops_median, iqr of=gflops, only if={density_req}{0.01}] {data/baseline_csr.csv};
+      \addplot+[iqr bars] table[x=label, y=gflops_median, iqr of=gflops, only if={density_req}{0.1}] {data/baseline_csr.csv};
+      \legend{$d=1\,\%$, $d=10\,\%$}
+    \end{axis}
+  \end{tikzpicture}}%
+  \caption{CSR-SpMM, one thread, $n=2048$: effect of the register-tile width (median, IQR bars).
+  Narrow tiles re-walk each row's index list $N/w$ times and issue one FMA per index load; at
+  $d=10\,\%$ (205 nonzeros per row) the full-row variant, whose $C$ row stays in L1, is best, at
+  $d=1\,\%$ (20 per row) $w=64$ is.}\label{fig:tiles}
+\end{figure}
+
+\paragraph{Results (\cref{tab:baseline,fig:tiles}).}
+\emph{Dense:} the scalar loop runs at
+\csvq[1]{baseline}{op=dense,label=scalar,n=2048}{gflops_median}\gflops{} ($\approx$1.1 FLOP/cycle at the
+measured \csvq[2]{baseline}{op=dense,label=scalar,n=2048}{ghz_median}\,GHz, about half the store-port
+bound we predicted; we did not analyse the scalar loop's schedule further, since it serves only as the
+reference point). The naive SIMD loop gains
+\csvq[1]{baseline}{op=dense,label=simd,n=1024}{speedup_vs_scalar}$\times$ at $n=1024$, where $B$
+(\qty{4}{\mebi\byte}) stays in L3, but only
+\csvq[1]{baseline}{op=dense,label=simd,n=2048}{speedup_vs_scalar}$\times$ at $n=2048$, where $B$
+(\qty{16}{\mebi\byte}) is streamed for every row of $A$ and the loop runs at
+\csvq[1]{baseline}{op=dense,label=simd,n=2048}{gflops_median}\gflops{}, close to the predicted
+bandwidth bound: SIMD alone cannot fix a memory-bound loop order. The tiled kernel reaches
+\csvq[1]{baseline}{op=dense,label=tiled,n=2048}{gflops_median}\gflops{}
+(\csvq[1]{baseline}{op=dense,label=tiled,n=2048}{speedup_vs_scalar}$\times$ scalar), about
+80\,\% of the measured single-core FMA peak (\cref{tab:roofs}); the hypothesis holds for both.
+\emph{CSR:} SIMD gives \csvq[1]{baseline}{op=csr,label=simd-64,density_req=0.01}{speedup_vs_scalar}$\times$
+($d=1\,\%$, tile 64) and \csvq[1]{baseline}{op=csr,label=simd-full,density_req=0.1}{speedup_vs_scalar}$\times$
+($d=10\,\%$, full row), within the predicted 3--5$\times$. The tile width matters more than expected: $w=8$ is
+2--3$\times$ slower than the best, because each 8-wide tile re-reads the row's indices and values and issues
+one FMA per index load, and the best width depends on the row length (tile 64 at 20 nonzeros per row, the
+full row at 205). The break-even experiment therefore runs both tile 64 and the full row and keeps the
+faster one per point (\enquote{best CSR}).

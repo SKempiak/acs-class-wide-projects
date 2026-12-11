@@ -1,0 +1,54 @@
+% !TeX root = ../main.tex
+\section{Methodology}\label{sec:method}
+\rubric{Experimental design}{35}{Density, size, layout, SIMD and threading sweeps with controlled
+methodology.}
+
+\subsection{Platform and controls}
+\newcommand{\acspinning}{process under \code{taskset -c 1-9}; OpenMP threads bound one per physical core
+with \texttt{OMP\_PLACES=\{1\},\ldots,\{9\}}, \code{OMP_PROC_BIND=close} (T threads use cores $1..T$; SMT
+siblings 11--19 idle); \code{OMP_WAIT_POLICY=active}; CPU of every thread recorded per run}
+\newcommand{\acsenvextra}{%
+  Theoretical peak & AVX2: 2 FMA ports $\times$ 8 lanes $\times$ 2 FLOP $=$ 32 FLOP/cycle/core
+                     \cite{intel_sdm_opt}; at 4.8--5.2\,GHz single-core turbo $\approx$ 155--165\gflops{} \\
+  Theoretical DRAM  & 2 channels $\times$ 8\,B $\times$ 2933\,MT/s $=$ \qty{46.9}{\giga\byte\per\second} \\
+}
+\input{../../00_common/latex/environment_table}
+
+\paragraph{No fixed frequency.} The governor is \code{powersave} (HWP) with turbo on, and neither can be
+changed without root, so we do not claim a fixed clock. Instead every process makes a warm-up call, every
+configuration is repeated 5 times (median and IQR), repetitions are \emph{interleaved} (outer loop of
+\code{run.sh} = repetition, inner loop = configurations, each a separate process) so drift spreads over all
+configurations, and every row records the effective frequency $f=\text{cycles:u}/\text{wall time}$ of the master
+thread. Single-thread tiled GEMM ran at
+\csvq[2]{scaling}{kernel=dense-tiled,density_req=1,threads=1}{ghz_median}\,GHz, 8 threads at
+\csvq[2]{scaling}{kernel=dense-tiled,density_req=1,threads=8}{ghz_median}\,GHz.
+
+\paragraph{Shared machine.} Four agents shared the host. Every timed run held an exclusive \code{flock} on a
+shared lock file (at most \qty{15}{\minute} per acquisition) and never used CPU 0 or its sibling 10; other
+agents' builds and tests ran on CPUs 0/10 during our measurements, a residual noise source visible in the IQR
+bars. \code{env.txt} in each raw directory records the load average before and after.
+
+\paragraph{Timing.} \code{CLOCK_MONOTONIC_RAW} around back-to-back kernel calls, their number calibrated so a
+repetition lasts $\ge$\qty{50}{\milli\second} (small problems stay cache-warm); time is reported per call.
+Dense$\to$CSR conversion is timed separately in every CSR repetition.
+
+\paragraph{FLOP accounting.} Dense GEMM performs $2MNK$ FLOP; CSR-SpMM performs $2\,\mathrm{nnz}\,N$. We
+report both \emph{useful} GFLOP/s ($2\,\mathrm{nnz}\,N/t$, the work that contributes to $C$, for both
+kernels) and \emph{dense-equivalent} GFLOP/s ($2MNK/t$, how fast the multiply \enquote{looks} compared
+with a dense GEMM). Break-even is decided on time.
+
+\paragraph{Counters.} \code{perf_event_paranoid}${}=2$, so only user-space events of our own process: one
+group of $\le$4 events (cycles, instructions, and \code{cache-references}/\code{cache-misses}, which on
+this CPU are \code{LONGEST_LAT_CACHE.REFERENCE/MISS}, i.e.\ L3 accesses/misses including hardware
+prefetches) opened by the master thread around the timed loop. They count the master thread only; in
+multi-threaded runs we scale by the thread count where we need totals and say so. We cross-checked them
+with the \code{perf stat} tool at four points (\cref{sec:workingset}).
+
+\paragraph{Memory.} THP is \code{always}; the bench records the \code{AnonHugePages} field of
+\code{/proc/self/smaps_rollup} in every row, which was non-zero for every matrix of $\ge$\qty{2}{\mebi\byte}, so large
+operands were backed by \qty{2}{\mebi\byte} pages (verified, not assumed). There is one NUMA node, so first
+touch placement does not matter.
+
+\paragraph{Build.} GCC~16.2.1, \code{-std=gnu11 -O3 -march=native -fopenmp}; the scalar unit adds
+\code{-fno-tree-vectorize -fno-tree-slp-vectorize}. The exact flags, the git state and a hash of the
+sources are in each run's \code{build.txt}.

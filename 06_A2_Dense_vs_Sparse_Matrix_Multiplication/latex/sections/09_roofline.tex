@@ -1,0 +1,111 @@
+% !TeX root = ../main.tex
+\section{Roofline}\label{sec:roofline}
+\rubric{Break-even and roofline analysis}{45}{Arithmetic intensity, measured bandwidth and peak, placement of
+achieved performance.}
+
+\paragraph{Measured roofs (\cref{tab:roofs}).} Peak: 12 independent FMA chains per thread (\code{mmprobe
+--kind fma}). Bandwidth: STREAM-like read, copy and triad \cite{mccalpin_stream} over three
+\qty{128}{\mebi\byte} arrays (DRAM) and three \qty{4}{\mebi\byte} arrays (L3-resident), 20 resp.\ 400 sweeps per
+sample, same threads and pinning as the kernels.
+
+\begin{table}[tbp]
+  \centering\small
+  \caption{Measured roofs (median of 5; file \code{data/roofs.csv}). Ridge point $=$ peak / bandwidth
+  (FLOP/B). Theoretical: 32 FLOP/cycle/core; DRAM \qty{46.9}{\giga\byte\per\second}.}\label{tab:roofs}
+  \newcommand{\rrow}[1]{#1 & \csvq{roofs}{threads=#1}{peak_gflops} & \csvq[1]{roofs}{threads=#1}{bw_read_gbs}
+    & \csvq[1]{roofs}{threads=#1}{bw_triad_gbs} & \csvq[1]{roofs}{threads=#1}{bw_l3_read_gbs}
+    & \csvq[1]{roofs}{threads=#1}{ridge_read} & \csvq[1]{roofs}{threads=#1}{ridge_l3} \\}
+  \begin{tabular}{@{}rrrrrrr@{}}
+    \toprule
+    threads & peak GFLOP/s & DRAM read GB/s & DRAM triad GB/s & L3 read GB/s & ridge (DRAM) & ridge (L3) \\
+    \midrule
+    \rrow{1}\rrow{2}\rrow{4}\rrow{8}\rrow{9}
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{Arithmetic intensity.} With float32 values, int32 indices and write-allocate on $C$ (8\,B per
+element of $C$), one SpMM moves at least
+$Q_\text{best} = 8\,\mathrm{nnz} + 4(M{+}1) + 4KN + 8MN$ bytes (every $B$ row loaded once: perfect reuse)
+and at most $Q_\text{worst} = 8\,\mathrm{nnz} + 4(M{+}1) + 4\,\mathrm{nnz}\,N + 8MN$ (every nonzero reloads
+its $B$ row: no reuse). With $2\,\mathrm{nnz}\,N$ FLOP, $I_\text{worst}\to 2N/(4N{+}8) \approx 0.5$ FLOP/B for
+any density, while $I_\text{best} \approx dn/6$ for square $n$ (0.34 at 0.1\,\%, 3.4 at 1\,\%, 34 at 10\,\%,
+$n=2048$). Dense GEMM's compulsory intensity is $2n^3/(16n^2) = n/8 = 256$ FLOP/B; blocking re-reads $B$
+once per $M_C$ block of rows, which still leaves it $\gg$ the ridge. We also report a \emph{measured}
+intensity, FLOP divided by $64\times$ the L3 misses (master thread, multiplied by the thread count at 8T, so
+approximate there), i.e.\ the intensity with respect to DRAM traffic.
+
+\begin{hypothesis}
+  Dense tiled GEMM sits far right of both ridges and should reach 75--85\,\% of the measured peak.
+  CSR-SpMM with $I_\text{worst}\approx0.5$ FLOP/B is under the bandwidth roofs; its real intensity lies
+  between the bounds, closer to $I_\text{best}$ at higher density (more reuse of each $B$ row). Because
+  $B$ (\qty{16}{\mebi\byte}) fits in L3 and the multiply is repeated, the relevant roof for CSR at
+  $n=2048$ is L3 rather than DRAM bandwidth, so CSR should sit near the L3 roof at $I_\text{worst}$:
+  about $0.5\times$ L3 bandwidth.
+\end{hypothesis}
+
+\begin{figure}[tbp]
+  \centering
+  \csvget\pkA{roofs}{threads=1}{peak_gflops}\csvget\bwA{roofs}{threads=1}{bw_read_gbs}\csvget\lA{roofs}{threads=1}{bw_l3_read_gbs}%
+  \csvget\pkB{roofs}{threads=8}{peak_gflops}\csvget\bwB{roofs}{threads=8}{bw_read_gbs}\csvget\lB{roofs}{threads=8}{bw_l3_read_gbs}%
+  \IfDataExists{roofline}{%
+  \begin{tikzpicture}
+    \begin{axis}[acs, xmode=log, ymode=log, width=0.72\linewidth, height=0.5\linewidth,
+        xlabel={arithmetic intensity (FLOP/byte)}, ylabel={GFLOP/s (useful)}, xmin=0.1, xmax=2000, ymin=3, ymax=3000,
+        legend style={font=\scriptsize, at={(1.02,1)}, anchor=north west}, legend cell align=left]
+      \ifx\pkA\empty\else
+      \addplot[blue, thick, domain=0.1:2000, samples=200] {min(\pkA, \bwA*x)}; \addlegendentry{1T roof (DRAM)}
+      \addplot[blue, densely dotted, domain=0.1:2000, samples=200] {min(\pkA, \lA*x)}; \addlegendentry{1T roof (L3)}
+      \addplot[red, thick, domain=0.1:2000, samples=200] {min(\pkB, \bwB*x)}; \addlegendentry{8T roof (DRAM)}
+      \addplot[red, densely dotted, domain=0.1:2000, samples=200] {min(\pkB, \lB*x)}; \addlegendentry{8T roof (L3)}
+      \fi
+      \addplot[only marks, mark=*, blue] table[x=ai_model_best, y=gflops, only if={kind}{csr}, only if={threads}{1}] {data/roofline.csv}; \addlegendentry{CSR 1T @ $I_\text{best}$}
+      \addplot[only marks, mark=o, blue] table[x=ai_measured, y=gflops, only if={kind}{csr}, only if={threads}{1}] {data/roofline.csv}; \addlegendentry{CSR 1T @ measured $I$}
+      \addplot[only marks, mark=square*, red] table[x=ai_model_best, y=gflops, only if={kind}{csr}, only if={threads}{8}] {data/roofline.csv}; \addlegendentry{CSR 8T @ $I_\text{best}$}
+      \addplot[only marks, mark=square, red] table[x=ai_measured, y=gflops, only if={kind}{csr}, only if={threads}{8}] {data/roofline.csv}; \addlegendentry{CSR 8T @ measured $I$}
+      \addplot[only marks, mark=triangle*, blue, mark size=3pt] table[x=ai_model_best, y=gflops, only if={kind}{dense}, only if={threads}{1}] {data/roofline.csv}; \addlegendentry{dense tiled 1T}
+      \addplot[only marks, mark=triangle*, red, mark size=3pt] table[x=ai_model_best, y=gflops, only if={kind}{dense}, only if={threads}{8}] {data/roofline.csv}; \addlegendentry{dense tiled 8T}
+      \addplot[black, densely dashed, mark=none] coordinates {(0.5,3) (0.5,3000)}; \addlegendentry{$I_\text{worst}\approx0.5$}
+    \end{axis}
+  \end{tikzpicture}}
+  \caption{Roofline with measured roofs ($2048^3$, uniform sparsity, densities 0.1--50\,\%, from the
+  break-even runs). Filled markers: CSR at its best-case model intensity; open markers: at the intensity
+  measured from L3 misses. Dense points coincide for all densities.}\label{fig:roofline}
+\end{figure}
+
+\newcommand{\rl}[5][1]{\csvq[#1]{roofline}{threads=#2,kind=#3,density_req=#4}{#5}}
+\paragraph{Result: dense is compute-bound (confirmed at 1T, weaker at 8T).} The tiled kernel reaches
+\rl{1}{dense}{0.01}{gflops}\gflops{} with one thread, \rl[2]{1}{dense}{0.01}{frac_of_attainable_best} of the
+measured 1T peak (\csvq[1]{roofs}{threads=1}{peak_gflops}), inside our predicted 75--85\,\% band, and sits
+two orders of magnitude right of both ridges (measured intensity \rl[0]{1}{dense}{0.01}{ai_measured}\,FLOP/B
+against DRAM). With 8 threads it reaches \rl[0]{8}{dense}{0.01}{gflops}\gflops{}, only
+\rl[2]{8}{dense}{0.01}{frac_of_attainable_best} of the 8T probe peak: the all-core clock under the GEMM is
+lower than under the short FMA probe (\cref{sec:scaling}), so this fraction under-states the per-cycle
+efficiency.
+
+\paragraph{CSR: under the roofs, and DRAM is not its roof (confirmed).} Against the DRAM roof, the
+low-density CSR points are \emph{above} it: at 0.1\,\% (1T) CSR attains \rl[2]{1}{csr}{0.001}{frac_of_attainable_best}$\times$
+the DRAM-bound performance at $I_\text{best}$, and the measured intensity
+(\rl[2]{1}{csr}{0.001}{ai_measured}\,FLOP/B) is higher than the compulsory model
+(\rl[2]{1}{csr}{0.001}{ai_model_best}). This is not a violation: the multiply is repeated, so part of $B$ and
+$C$ survives in L3 between calls and never comes from DRAM, which is exactly why we added the L3 roof. At
+$I_\text{worst}\approx0.5$, the L3 roof allows
+\csvget\lAa{roofs}{threads=1}{bw_l3_read_gbs}\ascale[0]{\lAa}{0.5}\gflops{} (1T) and
+\csvget\lBb{roofs}{threads=8}{bw_l3_read_gbs}\ascale[0]{\lBb}{0.5}\gflops{} (8T). CSR reaches
+\rl{1}{csr}{0.01}{gflops}\gflops{} at 1\,\% with one thread and \rl{8}{csr}{0.01}{gflops}\gflops{} with eight,
+i.e.\ it sits a little below the L3 roof at its worst-case intensity, as hypothesized, and far below the
+compute roof (about a sixth of the 1T peak).
+Its measured DRAM intensity grows with density (\rl[1]{1}{csr}{0.01}{ai_measured} at 1\,\% to
+\rl[1]{1}{csr}{0.1}{ai_measured}\,FLOP/B at 10\,\%, 1T), but its performance does not
+(\rl{1}{csr}{0.1}{gflops}\gflops{} at 10\,\%): more reuse of $B$ in L3 does not help a kernel whose bottleneck
+is the L2$\leftrightarrow$L3 traffic of a $B$ row per nonzero plus the per-nonzero loop overhead. The
+roofline thus explains the break-even point to first order: CSR time equals dense time when
+$d^\ast \approx P_\text{CSR}/P_\text{dense}$, the ratio of the two kernels' useful-FLOP rates. With
+\rl{1}{csr}{0.01}{gflops} and \rl{1}{dense}{0.01}{gflops}\gflops{} this predicts
+\csvget\rcA{roofline}{threads=1,kind=csr,density_req=0.01}{gflops}\csvget\rdA{roofline}{threads=1,kind=dense,density_req=0.01}{gflops}%
+\begingroup\pgfkeys{/pgf/fpu=true,/pgf/fpu/output format=fixed}\pgfmathparse{100*\rcA/\rdA}\pgfmathprintnumber[fixed,precision=0]{\pgfmathresult}\endgroup\,\%
+at 1T, close to the measured \csvq[1]{crossover}{tag=sq,gen=uniform,threads=1}{crossover_pct}\,\% (\cref{tab:crossover}).
+
+\paragraph{Caveat.} Counters are master-thread only (scaled at 8T) and \code{LONGEST_LAT_CACHE.MISS} includes
+prefetches, so measured intensities are estimates good to a factor of $\sim$2.
+
