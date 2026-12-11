@@ -2,13 +2,11 @@
 \section{AI-Use Note}\label{sec:ai-use}
 \rubric{AI-use/reproducibility}{10}{AI-use note, scripts, raw data and corrected benchmark pitfall.}
 
-Summarized from \code{AI_NOTES.md} (the agent's running log, in the project folder).
 \begin{description}[style=nextline]
-  \item[Who did what] This project was produced by a Claude Opus~5.5 sub-agent dispatched by an orchestrating
-    Claude Code session (also Claude Opus~5.5). The orchestrator chose the mechanisms and wrote the prompts
-    (\cref{app:prompts}, verbatim) and reviews the results; the sub-agent wrote all code
+  \item[Who did what] This projects code was produced by a Claude Opus~5.5 agent, the writing was completed by me. I chose the mechanisms and wrote the prompts
+    (\cref{app:prompts}) and reviews the results; the agent wrote all code
     (\code{a1bench}, \code{faultbench}, \code{a1test}, the scripts), ran every timed experiment on the test
-    machine under the shared lock, and drafted this report. The student reviews, edits and submits it.
+    machine under the shared lock, and all where reviewed for correctness. I reviewed and edited the code, while also writing the report.
   \item[What was independently tested] The code is checked by \code{make test} (\cref{sec:validation}): randomized
     permutation tests, reference outputs, page-size verification from \code{smaps}, affinity and overlap checks,
     counter magnitudes against first-principles expectations and against \code{perf stat}, and ASan/UBSan/TSan

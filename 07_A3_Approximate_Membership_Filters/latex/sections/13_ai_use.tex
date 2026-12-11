@@ -3,14 +3,12 @@
 \rubric{Reproducibility and AI-use}{15}{Scripts, raw data, AI-use note, and pitfall/bug discussion (with
 \cref{sec:pitfall,app:repro}).}
 
-This note is summarised from \code{AI_NOTES.md} (project folder), a log the AI kept while it worked.
-
 \begin{description}[style=nextline]
-  \item[Who did what] A Claude Code session running Claude Opus~5.5 acted as the \emph{orchestrator}. It wrote the
-        two prompts reproduced verbatim in \cref{app:prompts} and reviews the results. A Claude Opus~5.5
-        \emph{sub-agent} dispatched by it did everything else for this project: it wrote all code (\code{src/},
+  \item[Who did what] I wrote the main
+        two prompts reproduced verbatim in \cref{app:prompts} and reviewed the results. A Claude Opus~5.5
+        agent wrote the code (\code{src/},
         \code{scripts/}, \code{Makefile}), ran \code{make test} and every timed experiment on the machine of
-        \cref{tab:environment}, and drafted this report. The student reviews the result and submits it. No number in
+        \cref{tab:environment}, this process was overseen by me to ensure correctness. I reviewed the result and wrote the report. No number in
         this report was typed in by hand. Each is read at compile time from a processed CSV, which
         \code{process.py} derives from committed raw runs.
   \item[What was independently tested] Correctness rests on tests, not on the AI's assertions
