@@ -1,0 +1,30 @@
+# Track A prompts — orchestrator → sub-agent
+
+The Track A projects were produced by one orchestrating Claude Code session (Claude Opus 5.5)
+that contracted the coding, measurement and report drafting for each project out to its own
+sub-agent (also Claude Opus 5.5), the four running in parallel on the test machine. This folder
+holds **every prompt the orchestrator gave a sub-agent, verbatim**; each report quotes its own
+prompts in the appendix with `\lstinputlisting`.
+
+| File | Sent to | Purpose |
+|---|---|---|
+| `00_shared_brief.md` | all four | Repository conventions, machine, CPU-sharing lock protocol, report requirements, honesty rules, definition of done |
+| `A1_01_os_cpu_features.md` | A1 agent | Design: SMT/affinity + THP/TLB, interaction SMT × TLB |
+| `A2_01_dense_vs_sparse_matmul.md` | A2 agent | Design: dense GEMM variants, CSR-SpMM, break-even, roofline |
+| `A3_01_approximate_membership_filters.md` | A3 agent | Design: blocked Bloom, XOR, Cuckoo; FPR, tails, load factor |
+| `A4_01_concurrent_hash_table.md` | A4 agent | Design: hash table, coarse vs striped locks, TSan, false sharing, Amdahl |
+| `A<n>_02_*.md`, … | that agent | Follow-up / review prompts, added as they are sent |
+
+## Dispatch message
+
+Each sub-agent was started through the Agent tool with this message (only `<n>` and the
+project file name differ):
+
+```
+You are the sub-agent for Track A project A<n>. Your complete instructions are in two files;
+read both in full before doing anything else, and follow them:
+  /data/excalidev/repos/ACS-trackA/04_prompts/track_a/00_shared_brief.md
+  /data/excalidev/repos/ACS-trackA/04_prompts/track_a/<project prompt file>
+Work autonomously until the definition of done in the brief is met, then reply with the final
+report described there.
+```
