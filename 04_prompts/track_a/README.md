@@ -13,7 +13,9 @@ prompts in the appendix with `\lstinputlisting`.
 | `A2_01_dense_vs_sparse_matmul.md` | A2 agent | Design: dense GEMM variants, CSR-SpMM, break-even, roofline |
 | `A3_01_approximate_membership_filters.md` | A3 agent | Design: blocked Bloom, XOR, Cuckoo; FPR, tails, load factor |
 | `A4_01_concurrent_hash_table.md` | A4 agent | Design: hash table, coarse vs striped locks, TSan, false sharing, Amdahl |
-| `A<n>_02_*.md`, … | that agent | Follow-up / review prompts, added as they are sent |
+| `A1_02_review_free_running_rerun.md` | A1 agent | Review: re-run the main batch free-running |
+| `A2_02_review_rerun_8t.md` | A2 agent | Review: resolve the 8-thread dense discrepancy |
+| `RESULTS.md` | — | What each prompt produced and how it was reviewed |
 
 ## Dispatch message
 
