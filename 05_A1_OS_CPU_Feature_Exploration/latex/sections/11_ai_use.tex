@@ -3,10 +3,10 @@
 \rubric{AI-use/reproducibility}{10}{AI-use note, scripts, raw data and corrected benchmark pitfall.}
 
 \begin{description}[style=nextline]
-  \item[Who did what] This projects code was produced by a Claude Opus~5.5 agent, the writing was completed by me. I chose the mechanisms and wrote the prompts
-    (\cref{app:prompts}) and reviews the results; the agent wrote all code
+  \item[Who did what] This project's code was produced by a Claude Opus~5.5 agent, and the writing was completed by me. I chose the mechanisms, wrote the prompts
+    (\cref{app:prompts}), and reviewed the results; the agent wrote all code
     (\code{a1bench}, \code{faultbench}, \code{a1test}, the scripts), ran every timed experiment on the test
-    machine under the shared lock, and all where reviewed for correctness. I reviewed and edited the code, while also writing the report.
+    machine under the shared lock, and all were reviewed for correctness. I reviewed and edited the code, while also writing the report.
   \item[What was independently tested] The code is checked by \code{make test} (\cref{sec:validation}): randomized
     permutation tests, reference outputs, page-size verification from \code{smaps}, affinity and overlap checks,
     counter magnitudes against first-principles expectations and against \code{perf stat}, and ASan/UBSan/TSan

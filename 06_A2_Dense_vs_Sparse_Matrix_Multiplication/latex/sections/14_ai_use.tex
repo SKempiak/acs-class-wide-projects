@@ -9,7 +9,7 @@ wrote all code in \code{code/} (kernels, conversion, validator, generators, benc
 counter group, test suite, \code{run.sh}, \code{process.py}), ran every timed experiment under the shared lock,
 and drafted this report. I reviewed code, data and text. No number in the report was typed
 by hand: values are read from the processed CSVs at compile time. Nothing was run on a GPU (no CUDA
-toolkit) and had no 1, so no fixed clock or kernel-mode counters (\cref{sec:anomalies}).
+toolkit) and there was no root, so no fixed clock or kernel-mode counters (\cref{sec:anomalies}).
 
 \paragraph{Tested independently of the AI's own claims.} Every kernel against a double reference with a
 derived bound, bitwise invariance over 1--9 threads and schedules, dense vs.\ sparse agreement, validator
