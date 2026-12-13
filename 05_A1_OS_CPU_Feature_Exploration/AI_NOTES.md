@@ -1,7 +1,7 @@
 # AI_NOTES — Project A1 (running log)
 
 Written by the Claude Opus 5.5 sub-agent that implemented, ran and drafted this project
-(dispatched by the orchestrating Claude Code session; prompts in `04_prompts/track_a/`).
+(dispatched by the author, who orchestrated Track A and wrote the prompts in `04_prompts/track_a/`).
 Entries are in the order they happened. "Correction" entries are the list quoted in the
 report's AI-use note.
 

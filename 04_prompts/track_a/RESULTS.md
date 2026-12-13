@@ -1,7 +1,7 @@
 # Track A — what each prompt produced
 
-Every prompt in this folder was given verbatim to a Claude Opus 5.5 sub-agent by the
-orchestrating Claude Code session; the dispatch message is in `README.md`. Full per-project
+Every prompt in this folder was written by the author (the orchestrator) and given verbatim
+to a Claude Opus 5.5 sub-agent; the dispatch message is in `README.md`. Full per-project
 logs of what broke and was corrected are in each project's `AI_NOTES.md` and its report's
 AI-use note. All numbers come from runs on the test host (i9-10900F, SMT on, powersave, turbo on).
 

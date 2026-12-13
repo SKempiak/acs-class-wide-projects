@@ -1,7 +1,8 @@
 # A2 — AI notes (running log)
 
 Written by the Claude Opus 5.5 sub-agent that implemented, measured and drafted Project A2,
-dispatched by the Track A orchestrator (prompts in `04_prompts/track_a/`). Newest entries at the
+dispatched by the Track A orchestrator — the author, who wrote the prompts in
+`04_prompts/track_a/`. Newest entries at the
 bottom. "Caught by" says what exposed each mistake.
 
 ## 2026-12-10 — implementation

@@ -20,9 +20,10 @@ report's appendix gives the commands that reproduce it.
 | A4. Concurrent data structures | Hash table with coarse lock vs. lock striping vs. striped rwlocks; stress + TSan, false sharing (HITM), scaling, Amdahl | [PDF](08_A4_Concurrent_Data_Structures/latex/08_A4_Concurrent_Data_Structures.pdf) | [`08_A4_Concurrent_Data_Structures/`](08_A4_Concurrent_Data_Structures/) |
 
 Track A was measured in December 2026 with SMT **on**, the `powersave` governor and turbo on
-(no root on the host); each report's methodology section states this. The prompts given to the
-AI sub-agents are in [`04_prompts/track_a/`](04_prompts/track_a/) and are quoted verbatim in each
-report's appendix. Build any of them with `make a1|a2|a3|a4`, all four with `make final-tracka`.
+(no root on the host); each report's methodology section states this. The author orchestrated the
+four projects and wrote every prompt given to the AI sub-agents; the prompts are in
+[`04_prompts/track_a/`](04_prompts/track_a/) and are quoted verbatim in each report's appendix.
+Build any of them with `make a1|a2|a3|a4`, all four with `make final-tracka`.
 
 ## Test machine
 
@@ -39,7 +40,7 @@ This README is an overview. The READMEs below hold the details:
 | [`00_common/code/README.md`](00_common/code/README.md) | Code layout, building, shared tools, the requirements common to all projects |
 | `<project>/code/README.md` | That project's experiments, run commands, knobs, required system settings and rubric |
 | [`00_common/latex/README.md`](00_common/latex/README.md) | Report layout, draft vs. final builds, how figures are plotted from the CSVs |
-| [`AI_USE_LOG.md`](AI_USE_LOG.md) | Log of AI tool use for all three projects, summarized in each report's AI-use note |
+| [`AI_USE_LOG.md`](AI_USE_LOG.md) | Log of AI tool use for all projects (class-wide and Track A), summarized in each report's AI-use note |
 | [`04_prompts/RESULTS.md`](04_prompts/RESULTS.md) | The prompts given to the AI coding agent and what each produced |
 
 ## Layout
@@ -51,7 +52,7 @@ This README is an overview. The READMEs below hold the details:
 common/
   code/       C helpers, summarize tool, environment and data-sync scripts shared by all projects
   latex/      preamble, macros, environment table and bibliography shared by all reports
-AI_USE_LOG.md AI-use log for all three projects
+AI_USE_LOG.md AI-use log for all projects (class-wide and Track A)
 04_prompts/   prompts given to the AI coding agent, with RESULTS.md
 Makefile      builds all code and reports
 ```

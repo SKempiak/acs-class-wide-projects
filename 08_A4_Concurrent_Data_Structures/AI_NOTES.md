@@ -1,8 +1,8 @@
 # AI_NOTES — Project A4 (Concurrent hash table)
 
 Running log kept by the Claude Opus 5.5 sub-agent that wrote the code, ran the timed
-experiments and drafted the report. The orchestrator (a Claude Code session) wrote the
-prompts in `04_prompts/track_a/` and reviews the results; the student reviews and submits.
+experiments and drafted the report. The orchestrator (the author/student) wrote the
+prompts in `04_prompts/track_a/`, reviews the results and submits.
 Entries are appended as work happens; "Correction" entries feed the AI-use section.
 
 ## 2026-12-10

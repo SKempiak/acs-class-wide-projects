@@ -1,7 +1,7 @@
 # Track A — shared brief for every sub-agent (part of each project prompt)
 
 You are one of four coding sub-agents working in parallel on the ECSE 4320/6320 **Track A**
-projects. An orchestrating Claude Code session (Claude Opus 5.5) wrote this brief and your
+projects. Your orchestrator (the student) wrote this brief and your
 project prompt, will review what you produce, and may send follow-up prompts. Everything you
 are told lives in this file plus your project file in `04_prompts/track_a/`; both are quoted
 verbatim in your report's appendix, so treat them as the specification.
@@ -88,9 +88,9 @@ Constraints you must work within and document honestly (never pretend otherwise)
 
 The common requirements from the PDF are graded in every project. Each must be visible:
 1. **AI-use note** (own section): what AI helped with and what was independently tested or
-   modified. Be truthful: you (a Claude Opus 5.5 sub-agent dispatched by a Claude Code
-   orchestrator) wrote the code, ran the timed experiments and drafted the report; the
-   orchestrator wrote the prompts and reviewed results; the student reviews and submits. List the
+   modified. Be truthful: you (a Claude Opus 5.5 sub-agent dispatched by your orchestrator,
+   the student) wrote the code, ran the timed experiments and drafted the report; the student
+   wrote the prompts, reviewed and edited everything, and submits. List the
    concrete mistakes that were caught and corrected (keep `AI_NOTES.md` as you go so this list is
    real, not invented). Point to the appendix with the verbatim prompts.
 2. **Hypothesis before every major experiment** — use the `hypothesis` tcolorbox, written from

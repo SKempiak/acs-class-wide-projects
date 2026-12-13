@@ -1,7 +1,7 @@
 # AI_NOTES — Project A3 (Approximate Membership Filters)
 
-Running log kept by the AI sub-agent (Claude Opus 5.5, dispatched by a Claude Code orchestrator
-that wrote the prompts in `04_prompts/track_a/`). Every entry is something that actually
+Running log kept by the AI sub-agent (Claude Opus 5.5, dispatched by the author — the
+orchestrator, who wrote the prompts in `04_prompts/track_a/`). Every entry is something that actually
 happened while building this project; the report's AI-use note is summarised from this file.
 
 ## 2026-12-10

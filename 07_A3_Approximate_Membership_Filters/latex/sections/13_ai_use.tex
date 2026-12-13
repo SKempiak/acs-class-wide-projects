@@ -4,11 +4,11 @@
 \cref{sec:pitfall,app:repro}).}
 
 \begin{description}[style=nextline]
-  \item[Who did what] I wrote the main
-        two prompts reproduced verbatim in \cref{app:prompts} and reviewed the results. A Claude Opus~5.5
-        agent wrote the code (\code{src/},
+  \item[Who did what] I orchestrated this project: I wrote the two
+        prompts reproduced verbatim in \cref{app:prompts}, dispatched a Claude Opus~5.5
+        agent and oversaw the process to ensure correctness. The agent wrote the code (\code{src/},
         \code{scripts/}, \code{Makefile}), ran \code{make test} and every timed experiment on the machine of
-        \cref{tab:environment}, this process was overseen by me to ensure correctness. I reviewed the result and wrote the report. No number in
+        \cref{tab:environment}, and drafted this report; I reviewed the results and edited the report. No number in
         this report was typed in by hand. Each is read at compile time from a processed CSV, which
         \code{process.py} derives from committed raw runs.
   \item[What was independently tested] Correctness rests on tests, not on the AI's assertions

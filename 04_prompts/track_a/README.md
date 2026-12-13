@@ -1,10 +1,10 @@
-# Track A prompts — orchestrator → sub-agent
+# Track A prompts — author (orchestrator) → sub-agent
 
-The Track A projects were produced by one orchestrating Claude Code session (Claude Opus 5.5)
-that contracted the coding, measurement and report drafting for each project out to its own
-sub-agent (also Claude Opus 5.5), the four running in parallel on the test machine. This folder
-holds **every prompt the orchestrator gave a sub-agent, verbatim**; each report quotes its own
-prompts in the appendix with `\lstinputlisting`.
+The author of this repository (the student) orchestrated the four Track A projects from a
+Claude Code session (Claude Opus 5.5), contracting the coding, measurement and report drafting
+for each project out to its own sub-agent (also Claude Opus 5.5), the four running in parallel
+on the test machine. This folder holds **every prompt the author gave a sub-agent, verbatim**;
+each report quotes its own prompts in the appendix with `\lstinputlisting`.
 
 | File | Sent to | Purpose |
 |---|---|---|
@@ -19,8 +19,8 @@ prompts in the appendix with `\lstinputlisting`.
 
 ## Dispatch message
 
-Each sub-agent was started through the Agent tool with this message (only `<n>` and the
-project file name differ):
+The author started each sub-agent from the orchestrating Claude Code session with this message
+(only `<n>` and the project file name differ):
 
 ```
 You are the sub-agent for Track A project A<n>. Your complete instructions are in two files;
